@@ -1,4 +1,11 @@
-public sealed class ComponentLogic
+using System;
+
+using DigitalLogicConcepts;
+
+namespace ECSComponents
+{
+
+internal sealed class ComponentLogic : IComponent<ComponentLogic>
 {
     public readonly string Name;
     public readonly int MinInputs;
@@ -22,7 +29,7 @@ public sealed class ComponentLogic
 
         if (MaxInputs < MinInputs)
         {
-            throw new ArgumentException(String.Format("Max inputs {0} is smaller than min inputs {1}", MaxInputs, MinInputs));
+            throw new ArgumentException("Max inputs is smaller than min inputs");
         }
 
         if (OutputCount < 1)
@@ -36,4 +43,6 @@ public sealed class ComponentLogic
         this.OutputCount = OutputCount;
         this.Mapping = Mapping;
     }
+}
+
 }

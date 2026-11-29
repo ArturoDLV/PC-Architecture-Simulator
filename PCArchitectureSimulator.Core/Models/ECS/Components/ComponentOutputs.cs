@@ -1,3 +1,12 @@
 using System.Collections.Immutable;
+using DigitalLogicConcepts;
 
-public record ComponentOutputs(ImmutableArray<Node> Outputs);
+namespace ECSComponents
+{
+
+internal readonly record struct ComponentOutputs : IComponent<ComponentOutputs>
+{
+    public readonly ImmutableArray<Node> Outputs;
+}
+
+}

@@ -1,0 +1,42 @@
+<Project>
+    <PropertyGroup>
+        <!-- Project configuration -->
+        <TargetFramework>net10.0</TargetFramework>
+        <DefineConstants>RELEASE;DEBUG;EXPERIMENTAL</DefineConstants>
+
+        <!-- Project Metadata -->
+        <Version>0.0.1</Version>
+        <InformationalVersion>Pre-Alpha</InformationalVersion>
+        <Authors>Ignacio Arturo de la Vega</Authors>
+        <Company>Facultad de Ciencias Exactas y Tecnologia: Universidad Nacional de Tucumán</Company>
+        <Product>PC Architecture Simulator</Product>
+        <Description>A Digital Logic Simulator built to construct PC Architectures</Description>
+        <Copyright>GNU GENERAL PUBLIC LICENSE</Copyright>
+
+        <!-- Language and compiler -->
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+        <ImplicitUsings>enable</ImplicitUsings>
+        
+        <!-- Build behavior -->
+        <Deterministic>true</Deterministic>
+        <SelfContained>true</SelfContained>
+        <PublishSingleFile>true</PublishSingleFile>
+
+        <!-- Documentation -->
+        <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    </PropertyGroup>
+
+    <!-- Debug Build -->
+    <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+        <Optimize>false</Optimize>
+        <DebugSymbols>true</DebugSymbols>
+        <DebugType>portable</DebugType>
+    </PropertyGroup>
+
+    <!-- Release Build -->
+    <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+        <Optimize>true</Optimize>
+        <DebugSymbols>false</DebugSymbols>
+    </PropertyGroup>
+</Project>
