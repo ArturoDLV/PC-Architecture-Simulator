@@ -1,3 +1,5 @@
+namespace ECSSystems;
+
 using System;
 using System.Collections.Generic;
 
@@ -5,9 +7,6 @@ using Helpers;
 using ECSEntities;
 using ECSComponents;
 using DigitalLogicConcepts;
-
-namespace ECSSystems
-{
 
 internal sealed class SimulatorSystem : ISystem
 {
@@ -23,8 +22,8 @@ internal sealed class SimulatorSystem : ISystem
 
         CloneContext context = new CloneContext();
 
-        this.Components = Components.CloneSelf(context);
-        this.Entities = Entities.CloneSelf(context);
+        this.Components = context.CloneSelf(Components);
+        this.Entities = context.CloneSelf(Entities);
         this.SimulationTime = 0;
     }
 
@@ -56,6 +55,4 @@ internal sealed class SimulatorSystem : ISystem
             this.State = State;
         }
     }
-}
-
 }

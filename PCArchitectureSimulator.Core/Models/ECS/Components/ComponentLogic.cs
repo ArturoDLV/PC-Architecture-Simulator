@@ -1,9 +1,9 @@
+namespace ECSComponents;
+
 using System;
 
 using DigitalLogicConcepts;
-
-namespace ECSComponents
-{
+using Helpers;
 
 internal sealed class ComponentLogic : IComponent<ComponentLogic>
 {
@@ -43,6 +43,26 @@ internal sealed class ComponentLogic : IComponent<ComponentLogic>
         this.OutputCount = OutputCount;
         this.Mapping = Mapping;
     }
-}
 
+    private ComponentLogic(ComponentLogic Other)
+    {
+        ArgumentNullException.ThrowIfNull(Other, nameof(Other));
+        if (Other == this)
+        {
+            throw new ArgumentException("Cannot clone self.", nameof(Other));
+        }
+
+        this.Name = Other.Name;
+        this.MinInputs = Other.MinInputs;
+        this.MaxInputs = Other.MaxInputs;
+        this.OutputCount = Other.OutputCount;
+        this.Mapping = Other.Mapping;
+    }
+
+    public ComponentLogic CloneSelf(CloneContext Context)
+    {
+        ComponentLogic clone = new ComponentLogic(this);
+        Context.Register(this, clone);
+        return clone;
+    }
 }

@@ -1,3 +1,5 @@
+namespace ECSComponents;
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -6,9 +8,6 @@ using System.Collections.Immutable;
 using System.Reflection;
 
 using Helpers;
-
-namespace ECSComponents
-{
 
 internal sealed class ComponentDictionary : IDeepCloneable<ComponentDictionary>
 {
@@ -163,6 +162,4 @@ internal sealed class ComponentDictionary : IDeepCloneable<ComponentDictionary>
     }
 
     #endregion
-}
-
 }

@@ -1,32 +1,29 @@
+namespace ECSEntities;
+
 using System.Collections.Generic;
 
 using Helpers;
 
-namespace ECSEntities
-{
-
 internal sealed class EntityGroups : IDeepCloneable<EntityGroups>
 {
-    public readonly HashSet<uint> LogicDevices = new HashSet<uint>();
-    public readonly HashSet<uint> Wires = new HashSet<uint>();
+    public readonly HashSet<Entity> LogicDevices = new HashSet<Entity>();
+    public readonly HashSet<Entity> Wires = new HashSet<Entity>();
 
     public EntityGroups CloneSelf(CloneContext Context)
     {
         EntityGroups clone = new EntityGroups();
         Context.Register(this, clone);
 
-        foreach (uint ID in LogicDevices)
+        foreach (Entity E in LogicDevices)
         {
-            clone.LogicDevices.Add(ID);
+            clone.LogicDevices.Add(E);
         }
 
-        foreach (uint ID in Wires)
+        foreach (Entity E in Wires)
         {
-            clone.Wires.Add(ID);
+            clone.Wires.Add(E);
         }
 
         return clone;
     }
-}
-
 }

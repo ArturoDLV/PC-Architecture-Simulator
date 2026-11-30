@@ -1,9 +1,8 @@
+namespace DigitalLogicConcepts;
+
 using System;
 
 using ECSComponents;
-
-namespace DigitalLogicConcepts
-{
 
 internal static class LogicFunctions
 {
@@ -135,6 +134,4 @@ internal static class LogicFunctions
             }
         }
     }
-}
-
 }

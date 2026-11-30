@@ -1,8 +1,5 @@
-namespace ECSSystems
-{
+namespace ECSSystems;
 
 internal interface ISystem
 {
-}
-
 }

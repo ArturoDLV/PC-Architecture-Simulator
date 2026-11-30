@@ -1,10 +1,9 @@
+namespace ECSEntities;
+
 using System;
 using System.Collections.Generic;
 
 using ECSComponents;
-
-namespace ECSEntities
-{
 
 internal sealed class EntityManager
 {
@@ -22,30 +21,20 @@ internal sealed class EntityManager
         this.Entities = Entities;
         this.NextID = 0;
     }
-
-    #region Logic Device
-
-    public uint CreateLogicDevice(ComponentDelay Delay, ComponentInputs Inputs, ComponentOutputs Outputs, ComponentLogic Logic)
+    
+    public Entity CreateLogicDevice(ComponentDelay Delay, ComponentInputs Inputs, ComponentOutputs Outputs, ComponentLogic Logic)
     {
     }
 
-    public bool TryDeleteLogicDevice(uint ID)
+    public bool TryDeleteLogicDevice(Entity E)
     {
     }
 
-    #endregion
-
-    #region Wire
-
-    public uint CreateWire(double Length, ComponentInputs Input, ComponentOutputs Output, double PropagationRate = 7.5)
+    public Entity CreateWire(double Length, ComponentInputs Input, ComponentOutputs Output, double PropagationRate = 7.5)
     {
     }
 
-    public bool TryDeleteWire(uint ID)
+    public bool TryDeleteWire(Entity E)
     {
     }
-
-    #endregion
-}
-
 }

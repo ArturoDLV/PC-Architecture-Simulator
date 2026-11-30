@@ -1,7 +1,8 @@
+namespace ECSComponents;
+
 using System;
 
-namespace ECSComponents
-{
+using Helpers;
 
 internal readonly record struct ComponentDelay : IComponent<ComponentDelay>
 {
@@ -48,6 +49,9 @@ internal readonly record struct ComponentDelay : IComponent<ComponentDelay>
         this.UpperToleranceBounding = UpperToleranceBounding;
         this.LowerToleranceBounding = LowerToleranceBounding;
     }
-}
 
+    public ComponentDelay CloneSelf(CloneContext context)
+    {
+        return this;
+    }
 }

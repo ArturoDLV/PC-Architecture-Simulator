@@ -1,14 +1,15 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Project specific configuration -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
+  <!-- Avalonia dependencies -->
   <ItemGroup>
     <Folder Include="Models\" />
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
-
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.1.5" />
     <PackageReference Include="Avalonia.Desktop" Version="12.1.5" />
@@ -21,7 +22,15 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
 
+  <!-- Add Core project reference -->
   <ItemGroup>
     <ProjectReference Include="..\PCArchitectureSimulator.Core\PCArchitectureSimulator.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Add the analyzers as project references -->
+  <ItemGroup>
+    <ProjectReference Include="..\PCArchitectureSimulator.Analyzers\PCArchitectureSimulator.Analyzers.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"/>
   </ItemGroup>
 </Project>

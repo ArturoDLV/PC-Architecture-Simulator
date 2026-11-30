@@ -1,11 +1,20 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- Project specific configuration -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <!-- Add Core project reference -->
   <ItemGroup>
     <ProjectReference Include="..\PCArchitectureSimulator.Core\PCArchitectureSimulator.Core.csproj" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-  </PropertyGroup>
+  <!-- Add the analyzers as project references -->
+  <ItemGroup>
+    <ProjectReference Include="..\PCArchitectureSimulator.Analyzers\PCArchitectureSimulator.Analyzers.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"/>
+  </ItemGroup>
 
 </Project>

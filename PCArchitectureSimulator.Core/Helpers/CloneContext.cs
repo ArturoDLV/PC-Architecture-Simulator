@@ -1,8 +1,7 @@
+namespace Helpers;
+
 using System;
 using System.Collections.Generic;
-
-namespace Helpers
-{
 
 /// <summary>
 /// Context for cloning operations. Provides a way to maintain sharing references in a clone.
@@ -58,6 +57,4 @@ public sealed class CloneContext
 
         AlreadyClonedObjects.Add(Original, Clone);
     }
-}
-
 }

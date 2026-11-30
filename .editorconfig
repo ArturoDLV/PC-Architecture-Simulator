@@ -2,19 +2,18 @@ root = true
 
 [*.cs]
 
-# IDE0090: Use 'new(...)'
+# Place opening braces on a new line and align them with their construct.
+csharp_new_line_before_open_brace = all
+csharp_indent_braces = false
+csharp_indent_block_contents = true
+
+# IDE0090: Prefer explicit use of 'new' method for object creation even if the type is apparent.
 csharp_style_implicit_object_creation_when_type_is_apparent = false
 
-# IDE0003: Remove qualification
+# IDE0003: Prefer use 'this.' to access members of the current class.
 dotnet_style_qualification_for_event = true
-
-# IDE0003: Remove qualification
 dotnet_style_qualification_for_field = true
-
-# IDE0003: Remove qualification
 dotnet_style_qualification_for_method = true
-
-# IDE0003: Remove qualification
 dotnet_style_qualification_for_property = true
 
 # IDE0052: Remove unread private members
@@ -28,3 +27,18 @@ dotnet_style_prefer_collection_expression = never
 
 # IDE0018: Inline variable declaration
 csharp_style_inlined_variable_declaration = false
+
+# IDE0005: Using directive is unnecessary.
+dotnet_diagnostic.IDE0005.severity = warning
+
+# IDE0051: Remove unused private members
+dotnet_diagnostic.IDE0051.severity = warning
+
+# IDE0047: Prefer use parentheses for clarity in arithmetic, relational, and other binary operators.
+dotnet_style_parentheses_in_arithmetic_binary_operators = always_for_clarity
+dotnet_style_parentheses_in_other_binary_operators = always_for_clarity
+dotnet_style_parentheses_in_other_operators = always_for_clarity
+dotnet_style_parentheses_in_relational_binary_operators = always_for_clarity
+
+# IDE0290: Use primary constructor
+csharp_style_prefer_primary_constructors = false

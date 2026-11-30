@@ -11,6 +11,6 @@
 
 ---
 
-This project represents the PC architecture builder and simulator used by the larger graduation thesis.
+This solution represents the PC architecture builder and simulator used by the larger graduation thesis.
 
 PC Architecture Simulator is an educational application designed to visualize and simulate the components and behavior of computer architecture. Built with C#, .NET, and Avalonia, it provides a cross-platform environment for constructing and testing digital logic and other PC architecture concepts.
