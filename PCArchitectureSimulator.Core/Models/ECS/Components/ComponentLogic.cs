@@ -44,6 +44,7 @@ internal sealed class ComponentLogic : IComponent<ComponentLogic>
         this.Mapping = Mapping;
     }
 
+    // Cloning constructor, skips validation since the original is assumed to be valid.
     private ComponentLogic(ComponentLogic Other)
     {
         ArgumentNullException.ThrowIfNull(Other, nameof(Other));

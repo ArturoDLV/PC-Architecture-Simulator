@@ -20,15 +20,13 @@ internal sealed class ComponentDictionary : IDeepCloneable<ComponentDictionary>
         The conditions to follow are:
 
         1. The dictionary must be public and readonly.
-        2. The dictionary cannot be null and must be initialized in the constructor.
+        2. The dictionary cannot be null/nullable and must be initialized by default.
         3. The dictionary must have a 'uint' type key (ID).
         4. The dictionary value type must be a reference type or a struct.
-        5. The dictionary value type must implements IComponent<>.
-        6. The dictionary value type must have a single public method called CloneSelf(CloneContext context)
-            that takes a CloneContext parameter and returns an instance of the same type.
+        5. The dictionary value type must implement the interface IComponent<>.
 
         Failure to follow any of these conditions will result in either an InvalidProgramException
-            being thrown at runtime, a compilation error, the dictionary being ignored, or the cloning process failing.
+            being thrown at runtime, a compilation error, the dictionary being ignored, or methods failing.
     */
 
     public readonly Dictionary<uint, ComponentDelay> Delay = new Dictionary<uint, ComponentDelay>();
@@ -38,7 +36,9 @@ internal sealed class ComponentDictionary : IDeepCloneable<ComponentDictionary>
 
     #endregion
 
-    #region Backend
+    #region Implementation
+
+    #region Static ini
 
     private static readonly ImmutableArray<FieldInfo> Dictionaries;
     static ComponentDictionary()
@@ -56,11 +56,64 @@ internal sealed class ComponentDictionary : IDeepCloneable<ComponentDictionary>
         ValidateComponents();
     }
 
+    private static void ValidateComponents()
+    {
+        foreach (FieldInfo dictionary in Dictionaries)
+        {
+            Type dictionaryType = dictionary.FieldType;
+
+            Type keyType = dictionaryType.GetGenericArguments()[0];
+            Type valueType = dictionaryType.GetGenericArguments()[1];
+
+            if (keyType != typeof(uint))
+            {
+                throw new InvalidProgramException("All component dictionaries must have a uint type key.");
+            }
+
+            bool implementsComponent = valueType.GetInterfaces().Any
+            (
+                i =>
+                i.IsGenericType &&
+                i.GetGenericTypeDefinition() == typeof(IComponent<>) &&
+                i.GetGenericArguments()[0] == valueType
+            );
+
+            if (implementsComponent == false)
+            {
+                throw new InvalidProgramException("All component dictionaries value type must implement IComponent<>.");
+            }
+        }
+    }
+
+    #endregion
+
+    #region Instance ini
+
     private readonly ImmutableArray<IDictionary> Components;
     public ComponentDictionary()
     {
         Components = MakeComponentsReferenceArray();
     }
+
+    private ImmutableArray<IDictionary> MakeComponentsReferenceArray()
+    {
+        IDictionary[] temp = new IDictionary[Dictionaries.Length];
+
+        for (int i = 0; i < Dictionaries.Length; i++)
+        {
+            IDictionary? element = (IDictionary?)Dictionaries[i].GetValue(this);
+            if (element == null)
+            {
+                throw new InvalidProgramException("Component dictionary was not initialized.");
+            }
+
+            temp[i] = element;
+        }
+
+        return ImmutableArray.Create(temp);
+    }
+
+    #endregion
 
     public ComponentDictionary CloneSelf(CloneContext Context)
     {
@@ -94,71 +147,6 @@ internal sealed class ComponentDictionary : IDeepCloneable<ComponentDictionary>
         }
 
         return clone;
-    }
-
-    private static void ValidateComponents()
-    {
-        foreach (FieldInfo dictionary in Dictionaries)
-        {
-            Type dictionaryType = dictionary.FieldType;
-
-            Type keyType = dictionaryType.GetGenericArguments()[0];
-            Type valueType = dictionaryType.GetGenericArguments()[1];
-
-            if (keyType != typeof(uint))
-            {
-                throw new InvalidProgramException("All component dictionaries must have a uint type key.");
-            }
-
-            bool implementsComponent = valueType.GetInterfaces().Any
-            (
-                i =>
-                i.IsGenericType &&
-                i.GetGenericTypeDefinition() == typeof(IComponent<>) &&
-                i.GetGenericArguments()[0] == valueType
-            );
-
-            if (implementsComponent == false)
-            {
-                throw new InvalidProgramException("All component dictionaries value type must implement IComponent<>.");
-            }
-
-            MethodInfo[] cloneMethods = valueType.GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .Where
-            (
-                m =>
-                m.Name == "CloneSelf" &&
-                !m.IsGenericMethod &&
-                m.GetParameters().Length == 1 &&
-                m.GetParameters()[0].ParameterType == typeof(CloneContext) &&
-                m.ReturnType == valueType
-            )
-            .ToArray();
-
-            if (cloneMethods.Length != 1)
-            {
-                throw new InvalidProgramException("Invalid CloneSelf() implementation. All component dictionaries element type must contain a single valid method for cloning.");
-            }
-        }
-    }
-
-    private ImmutableArray<IDictionary> MakeComponentsReferenceArray()
-    {
-        IDictionary[] temp = new IDictionary[Dictionaries.Length];
-
-        for (int i = 0; i < Dictionaries.Length; i++)
-        {
-            IDictionary? element = (IDictionary?)Dictionaries[i].GetValue(this);
-            if (element == null)
-            {
-                // // Unreachable code, but added for completeness
-                throw new InvalidProgramException("Dictionary was not initialized.");
-            }
-
-            temp[i] = element;
-        }
-
-        return ImmutableArray.Create(temp);
     }
 
     #endregion

@@ -21,7 +21,7 @@ public sealed class CloneContext
     {
         ArgumentNullException.ThrowIfNull(Original);
 
-        if (Original.GetType().IsValueType)
+        if (Original.GetType().IsValueType == true)
         {
             return Original.CloneSelf(this);
         }
@@ -45,12 +45,13 @@ public sealed class CloneContext
     /// <summary>
     /// Registers an object in the cloning context.
     /// </summary>
+    /// <typeparam name="T">The object's type.</typeparam>
     /// <param name="Original">The reference object to be cloned.</param>
     /// <param name="Clone">The new clone.</param>
     /// <exception cref="InvalidOperationException">Fails if the object was already registered.</exception>
     public void Register<T>(T Original, T Clone) where T : class, IDeepCloneable<T>
     {
-        if (AlreadyClonedObjects.ContainsKey(Original))
+        if (AlreadyClonedObjects.ContainsKey(Original) == true)
         {
             throw new InvalidOperationException("Object has already been registered.");
         }
