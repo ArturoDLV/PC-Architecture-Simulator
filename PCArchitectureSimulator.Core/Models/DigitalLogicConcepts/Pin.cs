@@ -8,8 +8,9 @@ using Helpers;
 internal sealed class Pin : IDeepCloneable<Pin>
 {
     private ImmutableArray<Node> ConnectedNodes;
+    public readonly bool IsPassive;
 
-    public Pin(ImmutableArray<Node> ConnectedNodes)
+    public Pin(ImmutableArray<Node> ConnectedNodes, bool IsPassive = false)
     {
         if (ConnectedNodes.IsDefault)
         {
@@ -22,21 +23,31 @@ internal sealed class Pin : IDeepCloneable<Pin>
         }
 
         this.ConnectedNodes = ConnectedNodes;
+        this.IsPassive = IsPassive;
     }
 
-    public Node GetNode(int Index)
+    public void PropagateState(LogicState State)
     {
-        return ConnectedNodes[Index];
+        if (Enum.IsDefined(State) == false)
+        {
+            throw new ArgumentException("State is not a valid LogicState value.", nameof(State));
+        }
+
+        foreach (Node node in ConnectedNodes)
+        {
+            node.SetState(this, State);
+        }
     }
 
-    private Pin()
+    private Pin(bool IsPassive)
     {
         ConnectedNodes = ImmutableArray<Node>.Empty;
+        this.IsPassive = IsPassive;
     }
 
     public Pin CloneSelf(CloneContext Context)
     {
-        Pin clone = new Pin();
+        Pin clone = new Pin(this.IsPassive);
         Context.Register(this, clone);
 
         Node[] nodes = new Node[ConnectedNodes.Length];

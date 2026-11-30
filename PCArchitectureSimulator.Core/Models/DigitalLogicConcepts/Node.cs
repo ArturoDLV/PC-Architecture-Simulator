@@ -2,7 +2,6 @@ namespace DigitalLogicConcepts;
 
 using System;
 using System.Collections.Generic;
-
 using Helpers;
 
 internal sealed class Node : IDeepCloneable<Node>
@@ -35,11 +34,11 @@ internal sealed class Node : IDeepCloneable<Node>
 
     #region Logic State
 
-    private LogicState State;
+    public LogicState State {get; private set;}
 
     public void SetState(Pin DriverPin, LogicState State)
     {
-        if (DriverPins.Contains(DriverPin) == false)
+        if (DriverPins.ContainsKey(DriverPin) == false)
         {
             throw new ArgumentException("Provided driver pin does not represent a driver for this node.", nameof(DriverPin));
         }
@@ -49,50 +48,99 @@ internal sealed class Node : IDeepCloneable<Node>
             throw new ArgumentException("State is not a valid LogicState value.", nameof(State));
         }
 
-        this.State = State;
-    }
-
-    public LogicState GetState(Pin ConsumerPin)
-    {
-        if (ConsumerPins.Contains(ConsumerPin) == false)
+        if (DriverPins.Count == 1)
         {
-            throw new ArgumentException("Provided consumer pin does not represent a consumer for this node.", nameof(ConsumerPin));
+            // The provided driver pin is the only driver for this node, so we can set the state directly.
+            this.State = State;
         }
-
-        return this.State;
+        else
+        {
+            ResolveState(DriverPin, State);
+        }
     }
 
     #endregion
 
     #region Connectors
 
-    private readonly HashSet<Pin> DriverPins = new HashSet<Pin>();
+    public readonly Dictionary<Pin, LogicState> DriverPins = new Dictionary<Pin, LogicState>();
+    public readonly HashSet<Pin> ConsumerPins = new HashSet<Pin>();
 
-    public void AddDriver(Pin DriverPin)
+    private void ResolveState(Pin UpdatingPin, LogicState NewState)
     {
-        if (DriverPins.Contains(DriverPin) == true)
+        DriverPins[UpdatingPin] = NewState;
+
+        bool hasActiveDriver = false;
+        bool hasHigh = false;
+        bool hasLow = false;
+        bool hasUnknown = false;
+
+        foreach(KeyValuePair<Pin, LogicState> driver in DriverPins)
         {
-            throw new ArgumentException("Provided driver pin is already a driver for this node.", nameof(DriverPin));
+            bool isPassive = driver.Key.IsPassive;
+            LogicState driverState = driver.Value;
+
+            if (driverState == LogicState.HighImpedance)
+            {
+                continue;
+            }
+
+            if ((isPassive == true) && (hasActiveDriver == true))
+            {
+                continue;
+            }
+
+            if ((isPassive == false) && (hasActiveDriver == false))
+            {
+                hasActiveDriver = true;
+
+                hasHigh = false;
+                hasLow = false;
+                hasUnknown = false;
+            }
+
+            switch (driverState)
+            {
+                case LogicState.High:
+                {
+                    hasHigh = true;
+                    continue;
+                }
+
+                case LogicState.Low:
+                {
+                    hasLow = true;
+                    continue;
+                }
+
+                case LogicState.Unknown:
+                {
+                    hasUnknown = true;
+                    continue;
+                }
+            }
         }
 
-        if (DriverPins.Count != 0)
+        if ((hasUnknown == true) || ((hasHigh == true) && (hasLow == true)))
         {
-            throw new InvalidOperationException("Cannot have more than one driver for a node.");
+            State = LogicState.Unknown;
+            return;
         }
 
-        DriverPins.Add(DriverPin);
-    }
-
-    private readonly HashSet<Pin> ConsumerPins = new HashSet<Pin>();
-
-    public void AddConsumer(Pin ConsumerPin)
-    {
-        if (ConsumerPins.Contains(ConsumerPin) == true)
+        if (hasHigh == true)
         {
-            throw new ArgumentException("Provided consumer pin is already a consumer for this node.", nameof(ConsumerPin));
+            State = LogicState.High;
+            return;
         }
 
-        ConsumerPins.Add(ConsumerPin);
+        if (hasLow == true)
+        {
+            State = LogicState.Low;
+            return;
+        }
+
+        State = LogicState.HighImpedance;
+        return;
     }
 
     #endregion
@@ -119,16 +167,16 @@ internal sealed class Node : IDeepCloneable<Node>
         Node clone = new Node(this.State, this.Name);
         Context.Register(this, clone);
 
-        foreach (Pin driver in DriverPins)
+        foreach (KeyValuePair<Pin, LogicState> driver in DriverPins)
         {
-            Pin clonedPin = Context.CloneSelf(driver);
-            clone.AddDriver(clonedPin);
+            Pin clonedPin = Context.CloneSelf(driver.Key);
+            clone.DriverPins[clonedPin] = driver.Value;
         }
 
         foreach (Pin consumer in ConsumerPins)
         {
             Pin clonedPin = Context.CloneSelf(consumer);
-            clone.AddDriver(clonedPin);
+            clone.ConsumerPins.Add(clonedPin);
         }
 
         return clone;
