@@ -8,16 +8,21 @@ using Helpers;
 
 internal sealed class Node : IDeepCloneable<Node>
 {
+    public readonly uint ID;
+
     #region Constructors
 
-    public Node()
+    public Node(uint ID)
     {
+        this.ID = ID;
         this.Name = null;
         this.State = LogicState.HighImpedance;
     }
 
-    public Node(LogicState InitialState, string? Name)
+    public Node(uint ID, LogicState InitialState, string? Name)
     {
+        this.ID = ID;
+
         if (Name != null && (Name.Length == 0 || Name.IsWhiteSpace() == true))
         {
             throw new ArgumentException("Name cannot be empty or whitespace.", nameof(Name));
@@ -167,7 +172,7 @@ internal sealed class Node : IDeepCloneable<Node>
 
     public Node CloneSelf(CloneContext Context)
     {
-        Node clone = new Node(this.State, this.Name);
+        Node clone = new Node(this.ID, this.State, this.Name);
         Context.Register(this, clone);
 
         foreach (KeyValuePair<Pin, LogicState> driver in DriverPins)

@@ -11,25 +11,163 @@ using DigitalLogicConcepts;
 
 internal sealed class SimulatorSystem : ISystem
 {
+    private readonly Dictionary<uint, Node> SimulationNodes = new Dictionary<uint, Node>();
     private readonly ComponentDictionary Components;
-    private ulong SimulationTime;
-    private readonly PriorityQueue<SignalEvent, ulong> EventQueue = new PriorityQueue<SignalEvent, ulong>();
-    private readonly Dictionary<Pin, ulong> ActiveTransitions = new Dictionary<Pin, ulong>();
-    private ulong NextTransitionID;
+    private readonly List<Entity> Entities = new List<Entity>();
+    public ulong SimulationTime {get; private set;}
 
-    public SimulatorSystem(ComponentDictionary Components)
+    #region Initialization
+
+    public SimulatorSystem(Dictionary<uint, Node> SimulationNodes, ComponentDictionary Components, List<Entity> Entities, CloneContext? Context = null)
     {
         ArgumentNullException.ThrowIfNull(Components);
 
-        CloneContext context = new CloneContext();
+        if (Context == null)
+        {
+            Context = new CloneContext();
+        }
 
-        this.Components = context.CloneSelf(Components);
+        foreach (KeyValuePair<uint, Node> node in SimulationNodes)
+        {
+            if (node.Key != node.Value.ID)
+            {
+                throw new ArgumentException($"Node ID {node.Value.ID} does not match its dictionary key {node.Key}.", nameof(SimulationNodes));
+            }
+
+            this.SimulationNodes.Add(node.Key, Context.CloneSelf(node.Value));
+        }
+
+        this.Components = Context.CloneSelf(Components);
         this.SimulationTime = 0;
+
+        foreach (Entity entity in Entities)
+        {
+            this.Entities.Add(Context.CloneSelf(entity));
+        }
+
+        Initialize();
     }
 
-    public ulong GetSimulationTime()
+    private void Initialize()
     {
-        return SimulationTime;
+        foreach (Entity entity in Entities)
+        {
+            switch (entity.Type)
+            {
+                case EntityType.LogicDevice:
+                {
+                    DoLogicDevice(entity.ID);
+                    break;
+                }
+                case EntityType.Wire:
+                {
+                    DoWire(entity.ID);
+                    break;
+                }
+            }
+        }
+
+        foreach (KeyValuePair<uint, Node> node in SimulationNodes)
+        {
+            DummyNodes.Add(node.Key, new DummyNode(node.Value.ID, node.Value.State));
+
+            if (node.Value.DriverPins.Count == 0)
+            {
+                NodesWithNoDrivers.Add(node.Key, node.Value);
+            }
+        }
+    }
+
+    #endregion
+
+    #region Expose simulation State
+
+    /*
+        Nodes that have no drivers in the simulation are the only nodes which values can be changed externally,
+            and are considered to be input nodes for the simulation.
+        All other nodes are driven by the simulation and cannot be changed externally, but they are exposed
+            through dummy nodes, which allows the simulation to communicate the state of the node to the outside world.
+    */
+
+    private readonly Dictionary<uint, Node> NodesWithNoDrivers = new Dictionary<uint, Node>();
+
+    public Node GetInputNode(uint ID)
+    {
+        if (NodesWithNoDrivers.TryGetValue(ID, out Node? node) == false)
+        {
+            throw new ArgumentException("Provided ID does not represent an input node in the simulation.", nameof(ID));
+        }
+
+        if (node == null)
+        {
+            throw new InvalidProgramException("An error occurred during initialization. The input node for the provided ID is null, which should never happen.");
+        }
+
+        return node;
+    }
+
+    public void UpdateInputNodes()
+    {
+        HashSet<Entity> affectedEntities = new HashSet<Entity>();
+        foreach (KeyValuePair<uint, Node> pair in NodesWithNoDrivers)
+        {
+            Node node = pair.Value;
+            foreach (Entity entity in node.ConsumerEntities)
+            {
+                affectedEntities.Add(entity);
+            }
+        }
+
+        foreach (Entity entity in affectedEntities)
+        {
+            switch (entity.Type)
+            {
+                case EntityType.LogicDevice:
+                {
+                    DoLogicDevice(entity.ID);
+                    break;
+                }
+                case EntityType.Wire:
+                {
+                    DoWire(entity.ID);
+                    break;
+                }
+            }
+        }
+    }
+
+    private readonly Dictionary<uint, DummyNode> DummyNodes = new Dictionary<uint, DummyNode>();
+
+    public DummyNode GetDummyNode(uint ID)
+    {
+        if (DummyNodes.TryGetValue(ID, out DummyNode? node) == false)
+        {
+            throw new ArgumentException("Provided ID does not represent a node in the simulation.", nameof(ID));
+        }
+
+        if (node == null)
+        {
+            throw new InvalidProgramException("An error occurred during initialization. The dummy node for the provided ID is null, which should never happen.");
+        }
+
+        return node;
+    }
+
+    #endregion
+
+    #region Advancing Simulation Time
+
+    private readonly PriorityQueue<SignalEvent, ulong> EventQueue = new PriorityQueue<SignalEvent, ulong>();
+    private readonly Dictionary<Pin, ulong> ActiveTransitions = new Dictionary<Pin, ulong>();
+
+    public bool TryAdvanceToNextEvent()
+    {
+        if (EventQueue.TryPeek(out _, out ulong eventArrival) == false)
+        {
+            return false;
+        }
+
+        return TryAdvanceByPs((eventArrival - SimulationTime));
     }
 
     public bool TryAdvanceByPs(ulong Picoseconds = 1)
@@ -97,6 +235,8 @@ internal sealed class SimulatorSystem : ISystem
                 foreach (Node node in driver.ConnectedNodes)
                 {
                     node.SetState(driver, state);
+                    DummyNodes[node.ID].State = node.State;
+
                     foreach (Entity entity in node.ConsumerEntities)
                     {
                         affectedEntities.Add(entity);
@@ -168,6 +308,12 @@ internal sealed class SimulatorSystem : ISystem
         EventQueue.Enqueue(new SignalEvent(Driver, State, Kind, TransitionID), ArrivalTime);
     }
 
+    #endregion
+
+    #region Entity specific logic
+
+    private ulong NextTransitionID = 0;
+
     private void DoLogicDevice(uint ID)
     {
         ulong propagation = Components.TransmissionDelay[ID].Delay;
@@ -196,8 +342,8 @@ internal sealed class SimulatorSystem : ISystem
                 ulong transitionID = NextTransitionID;
                 NextTransitionID++;
 
-                ulong unknownArrival = (SimulationTime + propagation);
-                ulong outputArrival = (unknownArrival + riseFall);
+                ulong unknownArrival = (SimulationTime + riseFall);
+                ulong outputArrival = (unknownArrival + propagation);
 
                 ScheduleEvent(unknownArrival, outputPin, LogicState.Unknown, SignalEventKind.LogicTransitionStart, transitionID);
                 ScheduleEvent(outputArrival, outputPin, outputState, SignalEventKind.LogicTransitionEnd, transitionID);
@@ -218,4 +364,6 @@ internal sealed class SimulatorSystem : ISystem
             ScheduleEvent(outputArrival, outputPin, inputState, SignalEventKind.WireSignal, 0);
         }
     }
+
+    #endregion
 }

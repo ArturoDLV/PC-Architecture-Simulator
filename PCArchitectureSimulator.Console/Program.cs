@@ -1,1 +1,1 @@
-﻿Console.WriteLine("Not Production Ready");
+PCArchitectureSimulator.Core.PublicAPI.Test.Run();

@@ -1,19 +1,5 @@
 # Core Project TODO
 
-## ECS entity management
-
-- [ ] Implement `EntityManager.CreateLogicDevice(...)`.
-- [ ] Implement `EntityManager.TryDeleteLogicDevice(uint)`.
-- [ ] Implement `EntityManager.CreateWire(...)`.
-- [ ] Implement `EntityManager.TryDeleteWire(uint)`.
-- [ ] Define and enforce behavior for ID exhaustion and invalid or duplicate entity IDs.
-
-## Simulation system
-
-- [ ] Implement initialization method to check every entity and set starting events.
-- [ ] Expose read-only states of the simulation.
-- [ ] Expose "free nodes" (nodes that only have consumers) as modifiable.
-
 ## Savepoint system
 
 - [ ] Define the `SavepointSystem`.

@@ -1,0 +1,455 @@
+// Done by Copilot for expedience.
+// Review later and rewrite.
+
+namespace PCArchitectureSimulator.Core.PublicAPI;
+
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
+
+using DigitalLogicConcepts;
+using ECSComponents;
+using ECSEntities;
+using ECSSystems;
+
+/// <summary>
+/// This class is used for testing purposes and should not be used in production code.
+/// </summary>
+public static class Test
+{
+    // Wire delays are computed in picoseconds from lengths measured in millimeters.
+    private const double PropagationRatePicosecondsPerMillimeter = 7.5;
+
+    // RGB values used for logic states and for blending wires with different endpoint states.
+    private static readonly RgbColor UnknownColor = new RgbColor(255, 0, 0);
+    private static readonly RgbColor HighImpedanceColor = new RgbColor(64, 64, 64);
+    private static readonly RgbColor LowColor = new RgbColor(0, 0, 255);
+    private static readonly RgbColor HighColor = new RgbColor(0, 255, 0);
+
+    /// <summary>
+    /// Runs an interactive NAND SR-latch simulation in the console.
+    /// </summary>
+    public static void Run()
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        Console.WriteLine("NAND SR-latch test setup (simulation time is shown in ns).");
+
+        SimulationConfiguration configuration = ReadConfiguration();
+        LatchSimulation simulation = CreateSimulation(configuration);
+
+        while (true)
+        {
+            Draw(simulation, configuration);
+            Console.WriteLine("1) Change R   2) Change S   3) Advance to next event   4) Reset   0) Exit");
+            Console.Write("Select an option: ");
+
+            string? option = Console.ReadLine();
+            if (option == null || option == "0")
+            {
+                return;
+            }
+
+            switch (option)
+            {
+                case "1":
+                {
+                    ToggleInput(simulation, LatchSimulation.RNodeID);
+                    break;
+                }
+                case "2":
+                {
+                    ToggleInput(simulation, LatchSimulation.SNodeID);
+                    break;
+                }
+                case "3":
+                {
+                    if (simulation.System.TryAdvanceToNextEvent() == false)
+                    {
+                        Console.WriteLine("There are no pending events.");
+                        WaitForEnter();
+                    }
+
+                    break;
+                }
+                case "4":
+                {
+                    simulation = CreateSimulation(configuration);
+                    break;
+                }
+                default:
+                {
+                    Console.WriteLine("Choose 1, 2, 3, 4, or 0.");
+                    WaitForEnter();
+                    break;
+                }
+            }
+        }
+    }
+
+    // Gather editable values before creating the circuit; gate delays are converted from ns to ps.
+    private static SimulationConfiguration ReadConfiguration()
+    {
+        ulong transmissionDelayPs = ReadDelayPicoseconds("NAND propagation delay (ns)", 5m);
+        ulong riseFallDelayPs = ReadDelayPicoseconds("NAND rise/fall delay (ns)", 3m);
+        double feedbackLengthMm = (double)ReadPositiveDecimal("Q/Qn feedback wire length (mm)", 9m);
+        double inputLengthCm = (double)ReadPositiveDecimal("R/S input wire length (cm)", 10m);
+
+        return new SimulationConfiguration
+        (
+            transmissionDelayPs,
+            riseFallDelayPs,
+            feedbackLengthMm,
+            inputLengthCm,
+            inputLengthCm * 10
+        );
+    }
+
+    private static ulong ReadDelayPicoseconds(string Prompt, decimal DefaultNanoseconds)
+    {
+        while (true)
+        {
+            decimal nanoseconds = ReadPositiveDecimal(Prompt, DefaultNanoseconds);
+            decimal picoseconds = decimal.Round(nanoseconds * 1000m, 0, MidpointRounding.ToEven);
+
+            if (picoseconds < 1)
+            {
+                Console.WriteLine("The delay must be at least 1 ps.");
+                continue;
+            }
+
+            return checked((ulong)picoseconds);
+        }
+    }
+
+    private static decimal ReadPositiveDecimal(string Prompt, decimal DefaultValue)
+    {
+        while (true)
+        {
+            Console.Write($"{Prompt} [{DefaultValue.ToString(CultureInfo.InvariantCulture)}]: ");
+            string? input = Console.ReadLine();
+
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                return DefaultValue;
+            }
+
+            if (decimal.TryParse(input, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value) && value > 0)
+            {
+                return value;
+            }
+
+            Console.WriteLine("Enter a finite number greater than zero.");
+        }
+    }
+
+    // Build the two cross-coupled NAND gates, their feedback/input wires, and a fresh simulator instance.
+    private static LatchSimulation CreateSimulation(SimulationConfiguration Configuration)
+    {
+        Dictionary<uint, Node> nodes = new Dictionary<uint, Node>();
+        Node r = AddNode(nodes, LatchSimulation.RNodeID, LogicState.High, "R");
+        Node s = AddNode(nodes, LatchSimulation.SNodeID, LogicState.High, "S");
+        Node rInput = AddNode(nodes, LatchSimulation.RInputNodeID, LogicState.High, "R input");
+        Node sInput = AddNode(nodes, LatchSimulation.SInputNodeID, LogicState.High, "S input");
+        Node qFeedback = AddNode(nodes, LatchSimulation.QFeedbackNodeID, LogicState.HighImpedance, "Q feedback");
+        Node qnFeedback = AddNode(nodes, LatchSimulation.QnFeedbackNodeID, LogicState.HighImpedance, "Qn feedback");
+        Node q = AddNode(nodes, LatchSimulation.QNodeID, LogicState.Unknown, "Q");
+        Node qn = AddNode(nodes, LatchSimulation.QnNodeID, LogicState.Unknown, "Qn");
+
+        ComponentDictionary components = new ComponentDictionary();
+        List<Entity> entities = new List<Entity>();
+        EntityManager manager = new EntityManager(components, entities);
+
+        ComponentDelay transmission = new ComponentDelay(Configuration.TransmissionDelayPs);
+        ComponentDelay riseFall = new ComponentDelay(Configuration.RiseFallDelayPs);
+
+        manager.CreateLogicDevice
+        (
+            transmission,
+            riseFall,
+            MakeInputs(sInput, qnFeedback),
+            MakeOutputs(q, LogicState.Unknown),
+            LogicFunctions.NAND
+        );
+        manager.CreateLogicDevice
+        (
+            transmission,
+            riseFall,
+            MakeInputs(rInput, qFeedback),
+            MakeOutputs(qn, LogicState.Unknown),
+            LogicFunctions.NAND
+        );
+
+        manager.CreateWire
+        (
+            Configuration.FeedbackLengthMm,
+            MakeInputs(q),
+            MakeOutputs(qFeedback),
+            PropagationRatePicosecondsPerMillimeter
+        );
+        manager.CreateWire
+        (
+            Configuration.FeedbackLengthMm,
+            MakeInputs(qn),
+            MakeOutputs(qnFeedback),
+            PropagationRatePicosecondsPerMillimeter
+        );
+        manager.CreateWire
+        (
+            Configuration.InputLengthMm,
+            MakeInputs(r),
+            MakeOutputs(rInput, LogicState.High),
+            PropagationRatePicosecondsPerMillimeter
+        );
+        manager.CreateWire
+        (
+            Configuration.InputLengthMm,
+            MakeInputs(s),
+            MakeOutputs(sInput, LogicState.High),
+            PropagationRatePicosecondsPerMillimeter
+        );
+
+        SimulatorSystem simulator = new SimulatorSystem(nodes, components, entities);
+        Node simulatedR = simulator.GetInputNode(LatchSimulation.RNodeID);
+        Node simulatedS = simulator.GetInputNode(LatchSimulation.SNodeID);
+        Pin rDriver = AttachInputDriver(simulatedR);
+        Pin sDriver = AttachInputDriver(simulatedS);
+        return new LatchSimulation(simulator, simulatedR, rDriver, simulatedS, sDriver);
+    }
+
+    private static Pin AttachInputDriver(Node InputNode)
+    {
+        // Attach after initialization so UpdateInputNodes keeps treating this as an external input.
+        Pin driver = new Pin(ImmutableArray.Create(InputNode), InputNode.State);
+        InputNode.DriverPins.Add(driver, InputNode.State);
+        InputNode.SetState(driver, InputNode.State);
+        return driver;
+    }
+
+    // These small builders keep node and component construction consistent across the latch wiring.
+    private static Node AddNode(Dictionary<uint, Node> Nodes, uint ID, LogicState InitialState, string Name)
+    {
+        Node node = new Node(ID, InitialState, Name);
+        Nodes.Add(ID, node);
+        return node;
+    }
+
+    private static ComponentInputs MakeInputs(Node Input)
+    {
+        return new ComponentInputs(ImmutableArray.Create(Input));
+    }
+
+    private static ComponentInputs MakeInputs(Node First, Node Second)
+    {
+        return new ComponentInputs(ImmutableArray.Create(First, Second));
+    }
+
+    private static ComponentOutputs MakeOutputs(Node ConnectedNode, LogicState InitialSignal = LogicState.HighImpedance)
+    {
+        Pin pin = new Pin(ImmutableArray.Create(ConnectedNode), InitialSignal);
+        return new ComponentOutputs(ImmutableArray.Create(pin));
+    }
+
+    private static void ToggleInput(LatchSimulation Simulation, uint NodeID)
+    {
+        Simulation.ToggleInput(NodeID);
+    }
+
+    // Redraw the current circuit, showing each gate's two input paths, output, and cross-feedback.
+    private static void Draw(LatchSimulation Simulation, SimulationConfiguration Configuration)
+    {
+        if (Console.IsOutputRedirected == false)
+        {
+            Console.Clear();
+        }
+
+        DrawLegend();
+        Console.WriteLine();
+        Console.WriteLine
+        (
+            $"NAND SR-latch | time {((decimal)Simulation.System.SimulationTime / 1000m).ToString("0.###", CultureInfo.InvariantCulture)} ns"
+        );
+        Console.WriteLine
+        (
+            $"Gate delays: propagation {FormatNumber(Configuration.TransmissionDelayPs / 1000m)} ns, " +
+            $"rise/fall {FormatNumber(Configuration.RiseFallDelayPs / 1000m)} ns | " +
+            $"wire speed {FormatNumber(PropagationRatePicosecondsPerMillimeter)} ps/mm"
+        );
+        Console.WriteLine();
+
+        LogicState r = Simulation.System.GetInputNode(LatchSimulation.RNodeID).State;
+        LogicState s = Simulation.System.GetInputNode(LatchSimulation.SNodeID).State;
+        LogicState rInput = Simulation.System.GetDummyNode(LatchSimulation.RInputNodeID).State;
+        LogicState sInput = Simulation.System.GetDummyNode(LatchSimulation.SInputNodeID).State;
+        LogicState qFeedback = Simulation.System.GetDummyNode(LatchSimulation.QFeedbackNodeID).State;
+        LogicState qnFeedback = Simulation.System.GetDummyNode(LatchSimulation.QnFeedbackNodeID).State;
+        LogicState q = Simulation.System.GetDummyNode(LatchSimulation.QNodeID).State;
+        LogicState qn = Simulation.System.GetDummyNode(LatchSimulation.QnNodeID).State;
+
+        Console.WriteLine("NAND A (output Q)");
+        DrawConnection("S external", s, $" {FormatNumber(Configuration.InputLengthCm)} cm ", sInput, "A.S input");
+        DrawConnection("Qn from B", qn, $" {FormatNumber(Configuration.FeedbackLengthMm)} mm ", qnFeedback, "A.Qn feedback");
+        Console.Write("  A.S + A.Qn ──> [NAND A] ──> ");
+        DrawNode("Q", q);
+        Console.WriteLine();
+        Console.WriteLine();
+
+        Console.WriteLine("NAND B (output Qn)");
+        DrawConnection("R external", r, $" {FormatNumber(Configuration.InputLengthCm)} cm ", rInput, "B.R input");
+        DrawConnection("Q from A", q, $" {FormatNumber(Configuration.FeedbackLengthMm)} mm ", qFeedback, "B.Q feedback");
+        Console.Write("  B.R + B.Q ──> [NAND B] ──> ");
+        DrawNode("Qn", qn);
+        Console.WriteLine();
+        Console.WriteLine();
+        Console.WriteLine("Cross-feedback: Q from NAND A feeds NAND B; Qn from NAND B feeds NAND A.");
+    }
+
+    // Render node states as colored circles and tint each wire from its current source/destination states.
+    private static void DrawLegend()
+    {
+        Console.Write("State colors: ");
+        DrawNode("Unknown", LogicState.Unknown);
+        Console.Write("   ");
+        DrawNode("High-Z", LogicState.HighImpedance);
+        Console.Write("   ");
+        DrawNode("0", LogicState.Low);
+        Console.Write("   ");
+        DrawNode("1", LogicState.High);
+        Console.WriteLine();
+    }
+
+    private static void DrawConnection(string Label, LogicState Source, string Length, LogicState Destination, string DestinationLabel)
+    {
+        Console.Write("  ");
+        DrawNode(Label.Trim(), Source);
+        Console.Write(" ");
+        DrawWire(Source, Destination, Length);
+        Console.Write(" ");
+        DrawNode(DestinationLabel, Destination);
+        Console.WriteLine();
+    }
+
+    private static void DrawNode(string Label, LogicState State)
+    {
+        WriteColor("●", GetStateColor(State));
+        Console.Write($" {Label} [{GetStateText(State)}]");
+    }
+
+    private static void DrawWire(LogicState Source, LogicState Destination, string Length)
+    {
+        RgbColor color = Source == Destination
+            ? GetStateColor(Source)
+            : Blend(GetStateColor(Source), GetStateColor(Destination));
+
+        WriteColor($"──[{Length}]──", color);
+    }
+
+    private static RgbColor GetStateColor(LogicState State)
+    {
+        return State switch
+        {
+            LogicState.Unknown => UnknownColor,
+            LogicState.HighImpedance => HighImpedanceColor,
+            LogicState.Low => LowColor,
+            LogicState.High => HighColor,
+            _ => throw new ArgumentOutOfRangeException(nameof(State))
+        };
+    }
+
+    private static string GetStateText(LogicState State)
+    {
+        return State switch
+        {
+            LogicState.Unknown => "Unknown",
+            LogicState.HighImpedance => "High-Z",
+            LogicState.Low => "0",
+            LogicState.High => "1",
+            _ => throw new ArgumentOutOfRangeException(nameof(State))
+        };
+    }
+
+    private static RgbColor Blend(RgbColor First, RgbColor Second)
+    {
+        return new RgbColor
+        (
+            (byte)((First.Red + Second.Red) / 2),
+            (byte)((First.Green + Second.Green) / 2),
+            (byte)((First.Blue + Second.Blue) / 2)
+        );
+    }
+
+    private static void WriteColor(string Text, RgbColor Color)
+    {
+        Console.Write($"\u001b[38;2;{Color.Red};{Color.Green};{Color.Blue}m{Text}\u001b[0m");
+    }
+
+    private static void WaitForEnter()
+    {
+        Console.Write("Press Enter to continue...");
+        Console.ReadLine();
+    }
+
+    private static string FormatNumber(double Value)
+    {
+        return Value.ToString("0.###", CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatNumber(decimal Value)
+    {
+        return Value.ToString("0.###", CultureInfo.InvariantCulture);
+    }
+
+    // Keep setup values for the active run so reset can rebuild the circuit with the same configuration.
+    private readonly record struct SimulationConfiguration
+    (
+        ulong TransmissionDelayPs,
+        ulong RiseFallDelayPs,
+        double FeedbackLengthMm,
+        double InputLengthCm,
+        double InputLengthMm
+    );
+
+    private readonly record struct RgbColor(byte Red, byte Green, byte Blue);
+
+    // Own the simulator's external input drivers and apply toggles before asking the simulator to update consumers.
+    private sealed class LatchSimulation(SimulatorSystem System, Node RNode, Pin RDriver, Node SNode, Pin SDriver)
+    {
+        public const uint RNodeID = 1;
+        public const uint SNodeID = 2;
+        public const uint RInputNodeID = 3;
+        public const uint SInputNodeID = 4;
+        public const uint QFeedbackNodeID = 5;
+        public const uint QnFeedbackNodeID = 6;
+        public const uint QNodeID = 7;
+        public const uint QnNodeID = 8;
+
+        public SimulatorSystem System { get; } = System;
+
+        public void ToggleInput(uint NodeID)
+        {
+            Node node;
+            Pin driver;
+
+            if (NodeID == RNodeID)
+            {
+                node = RNode;
+                driver = RDriver;
+            }
+            else if (NodeID == SNodeID)
+            {
+                node = SNode;
+                driver = SDriver;
+            }
+            else
+            {
+                throw new ArgumentOutOfRangeException(nameof(NodeID));
+            }
+
+            LogicState next = node.State == LogicState.High ? LogicState.Low : LogicState.High;
+            driver.LastSignal = next;
+            node.SetState(driver, next);
+            System.UpdateInputNodes();
+        }
+    }
+}
