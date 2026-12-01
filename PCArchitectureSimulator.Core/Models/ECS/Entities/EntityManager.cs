@@ -1,12 +1,12 @@
 namespace ECSEntities;
-
+/*
 using System;
 using System.Collections.Generic;
 
-using ECSComponents;
+using ECSComponents;*/
 
 internal sealed class EntityManager
-{
+{/*
     private readonly ComponentDictionary Dictionary;
     private readonly EntityGroups Entities;
     private uint NextID;
@@ -36,5 +36,5 @@ internal sealed class EntityManager
 
     public bool TryDeleteWire(Entity E)
     {
-    }
+    }*/
 }

@@ -29,9 +29,10 @@ internal sealed class ComponentDictionary : IDeepCloneable<ComponentDictionary>
             being thrown at runtime, a compilation error, the dictionary being ignored, or methods failing.
     */
 
-    public readonly Dictionary<uint, ComponentDelay> Delay = new Dictionary<uint, ComponentDelay>();
+    public readonly Dictionary<uint, ComponentDelay> TransmissionDelay = new Dictionary<uint, ComponentDelay>();
+    public readonly Dictionary<uint, ComponentDelay> RiseFallDelay = new Dictionary<uint, ComponentDelay>();
     public readonly Dictionary<uint, ComponentInputs> InputNodes = new Dictionary<uint, ComponentInputs>();
-    public readonly Dictionary<uint, ComponentOutputs> OutputNodes = new Dictionary<uint, ComponentOutputs>();
+    public readonly Dictionary<uint, ComponentOutputs> OutputPins = new Dictionary<uint, ComponentOutputs>();
     public readonly Dictionary<uint, ComponentLogic> Logic = new Dictionary<uint, ComponentLogic>();
 
     #endregion

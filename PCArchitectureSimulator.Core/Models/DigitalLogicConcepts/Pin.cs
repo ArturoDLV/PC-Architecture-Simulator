@@ -7,10 +7,11 @@ using Helpers;
 
 internal sealed class Pin : IDeepCloneable<Pin>
 {
-    private ImmutableArray<Node> ConnectedNodes;
+    public ImmutableArray<Node> ConnectedNodes {get; private set;}
+    public LogicState LastSignal;
     public readonly bool IsPassive;
 
-    public Pin(ImmutableArray<Node> ConnectedNodes, bool IsPassive = false)
+    public Pin(ImmutableArray<Node> ConnectedNodes, LogicState LastSignal = LogicState.HighImpedance, bool IsPassive = false)
     {
         if (ConnectedNodes.IsDefault)
         {
@@ -23,31 +24,20 @@ internal sealed class Pin : IDeepCloneable<Pin>
         }
 
         this.ConnectedNodes = ConnectedNodes;
+        this.LastSignal = LastSignal;
         this.IsPassive = IsPassive;
     }
 
-    public void PropagateState(LogicState State)
-    {
-        if (Enum.IsDefined(State) == false)
-        {
-            throw new ArgumentException("State is not a valid LogicState value.", nameof(State));
-        }
-
-        foreach (Node node in ConnectedNodes)
-        {
-            node.SetState(this, State);
-        }
-    }
-
-    private Pin(bool IsPassive)
+    private Pin(LogicState LastSignal, bool IsPassive)
     {
         ConnectedNodes = ImmutableArray<Node>.Empty;
+        this.LastSignal = LastSignal;
         this.IsPassive = IsPassive;
     }
 
     public Pin CloneSelf(CloneContext Context)
     {
-        Pin clone = new Pin(this.IsPassive);
+        Pin clone = new Pin(this.LastSignal, this.IsPassive);
         Context.Register(this, clone);
 
         Node[] nodes = new Node[ConnectedNodes.Length];

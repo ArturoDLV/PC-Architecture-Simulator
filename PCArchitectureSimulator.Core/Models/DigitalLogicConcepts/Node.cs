@@ -2,6 +2,8 @@ namespace DigitalLogicConcepts;
 
 using System;
 using System.Collections.Generic;
+
+using ECSEntities;
 using Helpers;
 
 internal sealed class Node : IDeepCloneable<Node>
@@ -52,6 +54,7 @@ internal sealed class Node : IDeepCloneable<Node>
         {
             // The provided driver pin is the only driver for this node, so we can set the state directly.
             this.State = State;
+            DriverPins[DriverPin] = State;
         }
         else
         {
@@ -64,7 +67,7 @@ internal sealed class Node : IDeepCloneable<Node>
     #region Connectors
 
     public readonly Dictionary<Pin, LogicState> DriverPins = new Dictionary<Pin, LogicState>();
-    public readonly HashSet<Pin> ConsumerPins = new HashSet<Pin>();
+    public readonly HashSet<Entity> ConsumerEntities = new HashSet<Entity>();
 
     private void ResolveState(Pin UpdatingPin, LogicState NewState)
     {
@@ -173,10 +176,9 @@ internal sealed class Node : IDeepCloneable<Node>
             clone.DriverPins[clonedPin] = driver.Value;
         }
 
-        foreach (Pin consumer in ConsumerPins)
+        foreach (Entity consumer in ConsumerEntities)
         {
-            Pin clonedPin = Context.CloneSelf(consumer);
-            clone.ConsumerPins.Add(clonedPin);
+            clone.ConsumerEntities.Add(consumer);
         }
 
         return clone;
