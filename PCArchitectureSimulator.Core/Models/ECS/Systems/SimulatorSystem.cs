@@ -48,8 +48,58 @@ internal sealed class SimulatorSystem : ISystem
         Initialize();
     }
 
+    private readonly Dictionary<uint, LogicState[]> iBuff = new Dictionary<uint, LogicState[]>();
+    private readonly Dictionary<uint, LogicState[]> oBuff = new Dictionary<uint, LogicState[]>();
+    private readonly Dictionary<uint, ImmutableArray<uint>> outputsRiseFallDelay = new Dictionary<uint, ImmutableArray<uint>>();
+
     private void Initialize()
     {
+        // Cache the rise/fall delay for every output/inputs network
+        foreach (Entity entity in Entities)
+        {
+            if (entity.Type != EntityType.LogicDevice)
+            {
+                continue;
+            }
+
+            ImmutableArray<OutputPin> outputPins = Components.OutputPins[entity.ID].Outputs;
+            uint[] riseFallDelays = new uint[outputPins.Length];
+
+            for (int i = 0; i < outputPins.Length; i++)
+            {
+                OutputPin outputPin = outputPins[i];
+                uint loadCapacitance = CalculateLoadCapacitance(outputPin);
+
+                if (outputPin.DrivingResistance == null)
+                {
+                    throw new InvalidOperationException("Output pin has a null driving resistance, which should never happen.");
+                }
+
+                double aux = Math.Round(outputPin.DrivingResistance.Value * loadCapacitance * GlobalConstants.RiseFallConstant, MidpointRounding.ToEven);
+                uint riseFallDelay = (uint)Math.Max(aux, 1);
+                riseFallDelays[i] = riseFallDelay;
+            }
+
+            ImmutableArray<uint> riseFallDelaysImm = ImmutableArray.Create(riseFallDelays);
+            outputsRiseFallDelay[entity.ID] = riseFallDelaysImm;
+        }
+
+        // Make buffers
+        foreach (Entity entity in Entities)
+        {
+            if (Components.Logic.ContainsKey(entity.ID) == false)
+            {
+                continue;
+            }
+
+            ImmutableArray<InputPin> inputPins = Components.InputNodes[entity.ID].Inputs;
+            iBuff[entity.ID] = new LogicState[inputPins.Length];
+
+            ImmutableArray<OutputPin> outputPins = Components.OutputPins[entity.ID].Outputs;
+            oBuff[entity.ID] = new LogicState[outputPins.Length];
+        }
+
+        // Get initial events
         foreach (Entity entity in Entities)
         {
             switch (entity.Type)
@@ -67,6 +117,7 @@ internal sealed class SimulatorSystem : ISystem
             }
         }
 
+        // Determine which nodes have no drivers, and create dummy nodes for all nodes in the simulation
         foreach (KeyValuePair<uint, Node> node in SimulationNodes)
         {
             DummyNodes.Add(node.Key, new DummyNode(node.Value.ID, node.Value.State));
@@ -76,6 +127,57 @@ internal sealed class SimulatorSystem : ISystem
                 NodesWithNoDrivers.Add(node.Key, node.Value);
             }
         }
+    }
+
+    private uint CalculateLoadCapacitance(OutputPin outputPin)
+    {
+        uint loadCapacitance = 0;
+        HashSet<Node> visitedNodes = new HashSet<Node>();
+        Stack<Node> nodesToVisit = new Stack<Node>(outputPin.ConnectedNodes);
+
+        while (nodesToVisit.TryPop(out Node? node))
+        {
+            if (visitedNodes.Add(node) == false)
+            {
+                continue;
+            }
+
+            foreach (Entity consumer in node.ConsumerEntities)
+            {
+                ImmutableArray<InputPin> inputPins = Components.InputNodes[consumer.ID].Inputs;
+                for (int i = 0; i < inputPins.Length; i++)
+                {
+                    InputPin inputPin = inputPins[i];
+                    if (inputPin.SourceNode != node)
+                    {
+                        continue;
+                    }
+
+                    if (consumer.Type == EntityType.Wire)
+                    {
+                        ImmutableArray<OutputPin> wireOutputs = Components.OutputPins[consumer.ID].Outputs;
+                        foreach (OutputPin wireOutput in wireOutputs)
+                        {
+                            foreach (Node connectedNode in wireOutput.ConnectedNodes)
+                            {
+                                nodesToVisit.Push(connectedNode);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        if (inputPin.InputCapacitance == null)
+                        {
+                            throw new InvalidOperationException("A logic input pin has a null input capacitance.");
+                        }
+
+                        loadCapacitance += inputPin.InputCapacitance.Value;
+                    }
+                }
+            }
+        }
+
+        return loadCapacitance;
     }
 
     #endregion
@@ -158,7 +260,7 @@ internal sealed class SimulatorSystem : ISystem
     #region Advancing Simulation Time
 
     private readonly PriorityQueue<SignalEvent, ulong> EventQueue = new PriorityQueue<SignalEvent, ulong>();
-    private readonly Dictionary<Pin, ulong> ActiveTransitions = new Dictionary<Pin, ulong>();
+    private readonly Dictionary<OutputPin, ulong> ActiveTransitions = new Dictionary<OutputPin, ulong>();
 
     public bool TryAdvanceToNextEvent()
     {
@@ -213,11 +315,11 @@ internal sealed class SimulatorSystem : ISystem
                 }
             }
 
-            Dictionary<Pin, LogicState> driverStates = new Dictionary<Pin, LogicState>();
+            Dictionary<OutputPin, LogicState> driverStates = new Dictionary<OutputPin, LogicState>();
             foreach (SignalEvent signal in concurrentEvents)
             {
                 if ((signal.Kind == SignalEventKind.LogicTransitionEnd) &&
-                ((ActiveTransitions.TryGetValue(signal.Driver, out ulong activeTransition) == false) ||
+                (ActiveTransitions.TryGetValue(signal.Driver, out ulong activeTransition) == false ||
                 activeTransition != signal.TransitionID))
                 {
                     continue;
@@ -227,9 +329,9 @@ internal sealed class SimulatorSystem : ISystem
             }
 
             HashSet<Entity> affectedEntities = new HashSet<Entity>();
-            foreach (KeyValuePair<Pin, LogicState> driverState in driverStates)
+            foreach (KeyValuePair<OutputPin, LogicState> driverState in driverStates)
             {
-                Pin driver = driverState.Key;
+                OutputPin driver = driverState.Key;
                 LogicState state = driverState.Value;
 
                 foreach (Node node in driver.ConnectedNodes)
@@ -275,12 +377,12 @@ internal sealed class SimulatorSystem : ISystem
 
     private readonly record struct SignalEvent
     {
-        public readonly Pin Driver;
+        public readonly OutputPin Driver;
         public readonly LogicState State;
         public readonly SignalEventKind Kind;
         public readonly ulong TransitionID;
 
-        public SignalEvent(Pin Driver, LogicState State, SignalEventKind Kind, ulong TransitionID)
+        public SignalEvent(OutputPin Driver, LogicState State, SignalEventKind Kind, ulong TransitionID)
         {
             ArgumentNullException.ThrowIfNull(Driver);
 
@@ -291,7 +393,7 @@ internal sealed class SimulatorSystem : ISystem
         }
     }
 
-    private static void AddDriverState(Dictionary<Pin, LogicState> DriverStates, Pin Driver, LogicState State)
+    private static void AddDriverState(Dictionary<OutputPin, LogicState> DriverStates, OutputPin Driver, LogicState State)
     {
         if (DriverStates.TryGetValue(Driver, out LogicState previousState) == false)
         {
@@ -303,7 +405,7 @@ internal sealed class SimulatorSystem : ISystem
         }
     }
 
-    private void ScheduleEvent(ulong ArrivalTime, Pin Driver, LogicState State, SignalEventKind Kind, ulong TransitionID)
+    private void ScheduleEvent(ulong ArrivalTime, OutputPin Driver, LogicState State, SignalEventKind Kind, ulong TransitionID)
     {
         EventQueue.Enqueue(new SignalEvent(Driver, State, Kind, TransitionID), ArrivalTime);
     }
@@ -316,23 +418,24 @@ internal sealed class SimulatorSystem : ISystem
 
     private void DoLogicDevice(uint ID)
     {
-        ulong propagation = Components.TransmissionDelay[ID].Delay;
-        ulong riseFall = Components.RiseFallDelay[ID].Delay;
+        ImmutableArray<InputPin> inputPins = Components.InputNodes[ID].Inputs;
+        LogicState[] inputStates = iBuff[ID];
 
-        ImmutableArray<Node> inputNodes = Components.InputNodes[ID].Inputs;
-        LogicState[] inputStates = new LogicState[inputNodes.Length];
-        for (int i = 0; i < inputNodes.Length; i++)
+        List<int> changedInputIndices = new List<int>();
+        for (int i = 0; i < inputPins.Length; i++)
         {
-            inputStates[i] = inputNodes[i].State;
+            Node sourceNode = inputPins[i].SourceNode ?? throw new InvalidOperationException("Input pin has a null SourceNode, which should never happen.");
+            inputStates[i] = sourceNode.State;
         }
 
-        ImmutableArray<Pin> outputPins = Components.OutputPins[ID].Outputs;
-        LogicState[] outputStates = new LogicState[outputPins.Length];
+        ImmutableArray<OutputPin> outputPins = Components.OutputPins[ID].Outputs;
+        LogicState[] outputStates = oBuff[ID];
+
         Components.Logic[ID].Mapping(inputStates, outputStates);
 
         for (int i = 0; i < outputPins.Length; i++)
         {
-            Pin outputPin = outputPins[i];
+            OutputPin outputPin = outputPins[i];
             LogicState outputState = outputStates[i];
 
             if (outputPin.LastSignal != outputState)
@@ -342,8 +445,11 @@ internal sealed class SimulatorSystem : ISystem
                 ulong transitionID = NextTransitionID;
                 NextTransitionID++;
 
-                ulong unknownArrival = (SimulationTime + riseFall);
-                ulong outputArrival = (unknownArrival + propagation);
+                uint riseFall = outputsRiseFallDelay[ID][i];
+                uint propagation = Components.InputNodes[ID].InternalDelay;
+
+                ulong unknownArrival = (SimulationTime + propagation);
+                ulong outputArrival = (unknownArrival + riseFall);
 
                 ScheduleEvent(unknownArrival, outputPin, LogicState.Unknown, SignalEventKind.LogicTransitionStart, transitionID);
                 ScheduleEvent(outputArrival, outputPin, outputState, SignalEventKind.LogicTransitionEnd, transitionID);
@@ -353,13 +459,14 @@ internal sealed class SimulatorSystem : ISystem
 
     private void DoWire(uint ID)
     {
-        ulong propagation = Components.TransmissionDelay[ID].Delay;
-        LogicState inputState = Components.InputNodes[ID].Inputs[0].State;
-        Pin outputPin = Components.OutputPins[ID].Outputs[0];
+        LogicState inputState = Components.InputNodes[ID].Inputs[0].SourceNode?.State ?? throw new InvalidOperationException("Input pin has a null SourceNode, which should never happen.");
+        OutputPin outputPin = Components.OutputPins[ID].Outputs[0];
 
         if (outputPin.LastSignal != inputState)
         {
             outputPin.LastSignal = inputState;
+
+            uint propagation = Components.InputNodes[ID].InternalDelay;
             ulong outputArrival = (SimulationTime + propagation);
             ScheduleEvent(outputArrival, outputPin, inputState, SignalEventKind.WireSignal, 0);
         }

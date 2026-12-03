@@ -15,25 +15,12 @@ internal sealed class Node : IDeepCloneable<Node>
     public Node(uint ID)
     {
         this.ID = ID;
-        this.Name = null;
         this.State = LogicState.HighImpedance;
     }
 
-    public Node(uint ID, LogicState InitialState, string? Name)
+    public Node(uint ID, LogicState InitialState)
     {
         this.ID = ID;
-
-        if (Name != null && (Name.Length == 0 || Name.IsWhiteSpace() == true))
-        {
-            throw new ArgumentException("Name cannot be empty or whitespace.", nameof(Name));
-        }
-
-        if (Enum.IsDefined(InitialState) == false)
-        {
-            throw new ArgumentException("Initial state is not a valid LogicState value.", nameof(InitialState));
-        }
-
-        this.Name = Name;
         this.State = InitialState;
     }
 
@@ -43,16 +30,11 @@ internal sealed class Node : IDeepCloneable<Node>
 
     public LogicState State {get; private set;}
 
-    public void SetState(Pin DriverPin, LogicState State)
+    public void SetState(OutputPin DriverPin, LogicState State)
     {
         if (DriverPins.ContainsKey(DriverPin) == false)
         {
             throw new ArgumentException("Provided driver pin does not represent a driver for this node.", nameof(DriverPin));
-        }
-
-        if (Enum.IsDefined(State) == false)
-        {
-            throw new ArgumentException("State is not a valid LogicState value.", nameof(State));
         }
 
         if (DriverPins.Count == 1)
@@ -71,10 +53,10 @@ internal sealed class Node : IDeepCloneable<Node>
 
     #region Connectors
 
-    public readonly Dictionary<Pin, LogicState> DriverPins = new Dictionary<Pin, LogicState>();
+    public readonly Dictionary<OutputPin, LogicState> DriverPins = new Dictionary<OutputPin, LogicState>();
     public readonly HashSet<Entity> ConsumerEntities = new HashSet<Entity>();
 
-    private void ResolveState(Pin UpdatingPin, LogicState NewState)
+    private void ResolveState(OutputPin UpdatingPin, LogicState NewState)
     {
         DriverPins[UpdatingPin] = NewState;
 
@@ -83,7 +65,7 @@ internal sealed class Node : IDeepCloneable<Node>
         bool hasLow = false;
         bool hasUnknown = false;
 
-        foreach(KeyValuePair<Pin, LogicState> driver in DriverPins)
+        foreach(KeyValuePair<OutputPin, LogicState> driver in DriverPins)
         {
             bool isPassive = driver.Key.IsPassive;
             LogicState driverState = driver.Value;
@@ -153,31 +135,14 @@ internal sealed class Node : IDeepCloneable<Node>
 
     #endregion
 
-    private string? Name;
-
-    public void SetName(string Name)
-    {
-        if ((Name.Length == 0) || (Name.IsWhiteSpace() == true))
-        {
-            throw new ArgumentException("Name cannot be empty or whitespace.", nameof(Name));
-        }
-
-        this.Name = Name;
-    }
-
-    public string? GetName()
-    {
-        return this.Name;
-    }
-
     public Node CloneSelf(CloneContext Context)
     {
-        Node clone = new Node(this.ID, this.State, this.Name);
+        Node clone = new Node(this.ID, this.State);
         Context.Register(this, clone);
 
-        foreach (KeyValuePair<Pin, LogicState> driver in DriverPins)
+        foreach (KeyValuePair<OutputPin, LogicState> driver in DriverPins)
         {
-            Pin clonedPin = Context.CloneSelf(driver.Key);
+            OutputPin clonedPin = Context.CloneSelf(driver.Key);
             clone.DriverPins[clonedPin] = driver.Value;
         }
 

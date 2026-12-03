@@ -5,13 +5,17 @@ using System.Collections.Immutable;
 
 using Helpers;
 
-internal sealed class Pin : IDeepCloneable<Pin>
+internal sealed class OutputPin : IDeepCloneable<OutputPin>
 {
     public ImmutableArray<Node> ConnectedNodes {get; private set;}
+    /// <summary>
+    /// Ohm of resistance that the output pin presents to the connected nodes.
+    /// </summary>
+    public readonly uint? DrivingResistance;
     public LogicState LastSignal;
     public readonly bool IsPassive;
 
-    public Pin(ImmutableArray<Node> ConnectedNodes, LogicState LastSignal = LogicState.HighImpedance, bool IsPassive = false)
+    public OutputPin(ImmutableArray<Node> ConnectedNodes, uint? DrivingResistance, LogicState LastSignal = LogicState.HighImpedance, bool IsPassive = false)
     {
         if (ConnectedNodes.IsDefault)
         {
@@ -23,21 +27,28 @@ internal sealed class Pin : IDeepCloneable<Pin>
             throw new ArgumentException("Connected nodes cannot be empty.", nameof(ConnectedNodes));
         }
 
+        if (DrivingResistance == 0)
+        {
+            throw new ArgumentException("Driving resistance cannot be zero.", nameof(DrivingResistance));
+        }   
+
         this.ConnectedNodes = ConnectedNodes;
+        this.DrivingResistance = DrivingResistance;
         this.LastSignal = LastSignal;
         this.IsPassive = IsPassive;
     }
 
-    private Pin(LogicState LastSignal, bool IsPassive)
+    private OutputPin(OutputPin Other)
     {
         ConnectedNodes = ImmutableArray<Node>.Empty;
-        this.LastSignal = LastSignal;
-        this.IsPassive = IsPassive;
+        this.DrivingResistance = Other.DrivingResistance;
+        this.LastSignal = Other.LastSignal;
+        this.IsPassive = Other.IsPassive;
     }
 
-    public Pin CloneSelf(CloneContext Context)
+    public OutputPin CloneSelf(CloneContext Context)
     {
-        Pin clone = new Pin(this.LastSignal, this.IsPassive);
+        OutputPin clone = new OutputPin(this);
         Context.Register(this, clone);
 
         Node[] nodes = new Node[ConnectedNodes.Length];

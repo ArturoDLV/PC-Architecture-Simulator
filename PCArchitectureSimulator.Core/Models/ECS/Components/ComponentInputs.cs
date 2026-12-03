@@ -8,9 +8,13 @@ using Helpers;
 
 internal readonly record struct ComponentInputs : IComponent<ComponentInputs>
 {
-    public readonly ImmutableArray<Node> Inputs;
+    public readonly ImmutableArray<InputPin> Inputs;
+    /// <summary>
+    /// Picoseconds of delay between the input signal and the output signal of the component.
+    /// </summary>
+    public readonly uint InternalDelay;
     
-    public ComponentInputs(ImmutableArray<Node> Inputs)
+    public ComponentInputs(ImmutableArray<InputPin> Inputs, uint InternalDelay = 1)
     {
         if (Inputs.IsDefault)
         {
@@ -22,19 +26,25 @@ internal readonly record struct ComponentInputs : IComponent<ComponentInputs>
             throw new ArgumentException("Inputs array cannot be empty.", nameof(Inputs));
         }
 
+        if (InternalDelay == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(InternalDelay), "Internal delay cannot be zero.");
+        }
+
         this.Inputs = Inputs;
+        this.InternalDelay = InternalDelay;
     }
 
     public ComponentInputs CloneSelf(CloneContext Context)
     {
-        Node[] nodes = new Node[Inputs.Length];
+        InputPin[] pins = new InputPin[Inputs.Length];
 
         for (int i = 0; i < Inputs.Length; i++)
         {
-            nodes[i] = Context.CloneSelf(Inputs[i]);
+            pins[i] = Context.CloneSelf(Inputs[i]);
         }
 
-        ComponentInputs clone = new ComponentInputs(ImmutableArray.Create(nodes));
+        ComponentInputs clone = new ComponentInputs(ImmutableArray.Create(pins), this.InternalDelay);
         return clone;
     }
 }

@@ -8,9 +8,9 @@ using Helpers;
 
 internal readonly record struct ComponentOutputs : IComponent<ComponentOutputs>
 {
-    public readonly ImmutableArray<Pin> Outputs;
+    public readonly ImmutableArray<OutputPin> Outputs;
     
-    public ComponentOutputs(ImmutableArray<Pin> Outputs)
+    public ComponentOutputs(ImmutableArray<OutputPin> Outputs)
     {
         if (Outputs.IsDefault)
         {
@@ -27,7 +27,7 @@ internal readonly record struct ComponentOutputs : IComponent<ComponentOutputs>
 
     public ComponentOutputs CloneSelf(CloneContext Context)
     {
-        Pin[] pins = new Pin[Outputs.Length];
+        OutputPin[] pins = new OutputPin[Outputs.Length];
 
         for (int i = 0; i < Outputs.Length; i++)
         {

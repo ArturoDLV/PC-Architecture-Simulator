@@ -2,8 +2,10 @@ namespace ECSEntities;
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 
 using ECSComponents;
+using DigitalLogicConcepts;
 
 internal sealed class EntityManager
 {
@@ -26,19 +28,9 @@ internal sealed class EntityManager
         this.Entities = Entities;
     }
 
-    public Entity CreateLogicDevice(ComponentDelay Transmission, ComponentDelay RiseFall, ComponentInputs Inputs, ComponentOutputs Outputs, ComponentLogic Logic)
+    public Entity CreateLogicDevice(ComponentInputs Inputs, ComponentOutputs Outputs, ComponentLogic Logic)
     {
         ArgumentNullException.ThrowIfNull(Logic);
-
-        if (Transmission.Delay == 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(Transmission), "Transmission delay cannot be 0.");
-        }
-
-        if (RiseFall.Delay == 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(RiseFall), "Rise/fall delay cannot be 0.");
-        }
 
         ValidateInputs(Inputs);
         ValidateOutputs(Outputs);
@@ -58,8 +50,6 @@ internal sealed class EntityManager
         uint id = AllocateID();
         Entity entity = new Entity(id, EntityType.LogicDevice);
 
-        Dictionary.TransmissionDelay.Add(id, Transmission);
-        Dictionary.RiseFallDelay.Add(id, RiseFall);
         Dictionary.InputNodes.Add(id, Inputs);
         Dictionary.OutputPins.Add(id, Outputs);
         Dictionary.Logic.Add(id, Logic);
@@ -75,8 +65,11 @@ internal sealed class EntityManager
         return TryDeleteEntity(E, EntityType.LogicDevice);
     }
 
-    public Entity CreateWire(double Length, ComponentInputs Input, ComponentOutputs Output, double PropagationRate = 7.5)
+    public Entity CreateWire(double Length, InputPin Input, OutputPin Output, double PropagationRate = 7.5)
     {
+        ArgumentNullException.ThrowIfNull(Input);
+        ArgumentNullException.ThrowIfNull(Output);
+
         if ((double.IsFinite(Length) == false) || (Length <= 0))
         {
             throw new ArgumentOutOfRangeException(nameof(Length), "Wire length must be a finite positive number.");
@@ -87,35 +80,46 @@ internal sealed class EntityManager
             throw new ArgumentOutOfRangeException(nameof(PropagationRate), "Propagation rate must be a finite positive number.");
         }
 
-        if (Length * PropagationRate <= 0.5)
+        if (Input.InputCapacitance != null)
+        {
+            throw new ArgumentException("Input pin must have a null InputCapacitance when creating a wire.", nameof(Input));
+        }
+
+        if (Output.DrivingResistance != null)
+        {
+            throw new ArgumentException("Output pin must have a null DrivingResistance when creating a wire.", nameof(Output));
+        }
+
+        double propagationDelay = Length * PropagationRate;
+        if (double.IsFinite(propagationDelay) == false)
+        {
+            throw new ArgumentOutOfRangeException(nameof(Length), "Computed wire delay must be finite.");
+        }
+
+        if (propagationDelay <= 0.5)
         {
             throw new ArgumentException("Wire length is too short for the given propagation rate, this produces a delay shorter than the smallest time unit (1ps).");
         }
 
-        ValidateInputs(Input);
-        ValidateOutputs(Output);
-
-        if (Input.Inputs.Length != 1)
+        double roundedPropagationDelay = Math.Round(propagationDelay, 0, MidpointRounding.ToEven);
+        if (roundedPropagationDelay > uint.MaxValue)
         {
-            throw new ArgumentException("A wire must have exactly one input node.", nameof(Input));
+            throw new ArgumentOutOfRangeException(nameof(Length), "Computed wire delay exceeds the supported range.");
         }
 
-        if (Output.Outputs.Length != 1)
-        {
-            throw new ArgumentException("A wire must have exactly one output pin.", nameof(Output));
-        }
+        ComponentInputs wireInput = new ComponentInputs(ImmutableArray.Create(Input), (uint)roundedPropagationDelay);
+        ComponentOutputs wireOutput = new ComponentOutputs(ImmutableArray.Create(Output));
+        ValidateInputs(wireInput);
+        ValidateOutputs(wireOutput);
+        ValidateOutputOwnership(wireOutput);
 
-        ValidateOutputOwnership(Output);
-
-        ComponentDelay delay = new ComponentDelay((ulong)Math.Round(Length * PropagationRate, 0, MidpointRounding.ToEven));
         uint id = AllocateID();
         Entity entity = new Entity(id, EntityType.Wire);
 
-        Dictionary.TransmissionDelay.Add(id, delay);
-        Dictionary.InputNodes.Add(id, Input);
-        Dictionary.OutputPins.Add(id, Output);
+        Dictionary.InputNodes.Add(id, wireInput);
+        Dictionary.OutputPins.Add(id, wireOutput);
 
-        RegisterEntityConnections(entity, Input, Output);
+        RegisterEntityConnections(entity, wireInput, wireOutput);
         Entities.Add(entity);
 
         return entity;
@@ -182,8 +186,6 @@ internal sealed class EntityManager
 
     private void RemoveComponents(uint ID)
     {
-        Dictionary.TransmissionDelay.Remove(ID);
-        Dictionary.RiseFallDelay.Remove(ID);
         Dictionary.InputNodes.Remove(ID);
         Dictionary.OutputPins.Remove(ID);
         Dictionary.Logic.Remove(ID);
@@ -193,12 +195,18 @@ internal sealed class EntityManager
     {
         if (Inputs.Inputs.IsDefaultOrEmpty)
         {
-            throw new ArgumentException("Input nodes cannot be default or empty.", nameof(Inputs));
+            throw new ArgumentException("Input pins cannot be default or empty.", nameof(Inputs));
         }
 
-        foreach (DigitalLogicConcepts.Node? node in Inputs.Inputs)
+        if (Inputs.InternalDelay == 0)
         {
-            ArgumentNullException.ThrowIfNull(node);
+            throw new ArgumentOutOfRangeException(nameof(Inputs), "Internal delay cannot be 0.");
+        }
+
+        foreach (InputPin? inputPin in Inputs.Inputs)
+        {
+            ArgumentNullException.ThrowIfNull(inputPin);
+            ArgumentNullException.ThrowIfNull(inputPin.SourceNode);
         }
     }
 
@@ -209,7 +217,7 @@ internal sealed class EntityManager
             throw new ArgumentException("Output pins cannot be default or empty.", nameof(Outputs));
         }
 
-        foreach (DigitalLogicConcepts.Pin? pin in Outputs.Outputs)
+        foreach (OutputPin? pin in Outputs.Outputs)
         {
             ArgumentNullException.ThrowIfNull(pin);
 
@@ -218,7 +226,7 @@ internal sealed class EntityManager
                 throw new ArgumentException("Output pins must be connected to at least one node.", nameof(Outputs));
             }
 
-            foreach (DigitalLogicConcepts.Node? node in pin.ConnectedNodes)
+            foreach (Node? node in pin.ConnectedNodes)
             {
                 ArgumentNullException.ThrowIfNull(node);
             }
@@ -227,16 +235,16 @@ internal sealed class EntityManager
 
     private static void ValidateOutputOwnership(ComponentOutputs Outputs)
     {
-        HashSet<DigitalLogicConcepts.Pin> pins = new HashSet<DigitalLogicConcepts.Pin>();
-        foreach (DigitalLogicConcepts.Pin pin in Outputs.Outputs)
+        HashSet<OutputPin> pins = new HashSet<OutputPin>();
+        foreach (OutputPin pin in Outputs.Outputs)
         {
             if (pins.Add(pin) == false)
             {
                 throw new ArgumentException("An output pin cannot appear more than once.", nameof(Outputs));
             }
 
-            HashSet<DigitalLogicConcepts.Node> connectedNodes = new HashSet<DigitalLogicConcepts.Node>();
-            foreach (DigitalLogicConcepts.Node node in pin.ConnectedNodes)
+            HashSet<Node> connectedNodes = new HashSet<Node>();
+            foreach (Node node in pin.ConnectedNodes)
             {
                 if (connectedNodes.Add(node) == false)
                 {
@@ -253,14 +261,15 @@ internal sealed class EntityManager
 
     private static void RegisterEntityConnections(Entity E, ComponentInputs Inputs, ComponentOutputs Outputs)
     {
-        foreach (DigitalLogicConcepts.Node node in Inputs.Inputs)
+        foreach (InputPin inputPin in Inputs.Inputs)
         {
-            node.ConsumerEntities.Add(E);
+            Node sourceNode = inputPin.SourceNode ?? throw new InvalidOperationException("Input pin has a null SourceNode.");
+            sourceNode.ConsumerEntities.Add(E);
         }
 
-        foreach (DigitalLogicConcepts.Pin pin in Outputs.Outputs)
+        foreach (OutputPin pin in Outputs.Outputs)
         {
-            foreach (DigitalLogicConcepts.Node node in pin.ConnectedNodes)
+            foreach (Node node in pin.ConnectedNodes)
             {
                 node.DriverPins.Add(pin, pin.LastSignal);
                 node.SetState(pin, pin.LastSignal);
@@ -270,21 +279,22 @@ internal sealed class EntityManager
 
     private static void UnregisterEntityInputs(Entity E, ComponentInputs Inputs)
     {
-        foreach (DigitalLogicConcepts.Node node in Inputs.Inputs)
+        foreach (InputPin inputPin in Inputs.Inputs)
         {
-            node.ConsumerEntities.Remove(E);
+            Node sourceNode = inputPin.SourceNode ?? throw new InvalidOperationException("Input pin has a null SourceNode.");
+            sourceNode.ConsumerEntities.Remove(E);
         }
     }
 
     private static void UnregisterEntityOutputs(ComponentOutputs Outputs)
     {
-        foreach (DigitalLogicConcepts.Pin pin in Outputs.Outputs)
+        foreach (OutputPin pin in Outputs.Outputs)
         {
-            foreach (DigitalLogicConcepts.Node node in pin.ConnectedNodes)
+            foreach (Node node in pin.ConnectedNodes)
             {
                 if (node.DriverPins.ContainsKey(pin))
                 {
-                    node.SetState(pin, DigitalLogicConcepts.LogicState.HighImpedance);
+                    node.SetState(pin, LogicState.HighImpedance);
                     node.DriverPins.Remove(pin);
                 }
             }
