@@ -38,11 +38,15 @@ public static class Test
 
         SimulationConfiguration configuration = ReadConfiguration();
         LatchSimulation simulation = CreateSimulation(configuration);
+        SavepointSystem savepoints = new SavepointSystem(simulation.System);
+        Dictionary<ulong, SavepointSystem> savepointOwners = new Dictionary<ulong, SavepointSystem>();
+        Dictionary<ulong, ExternalInputStates> savedExternalInputs = new Dictionary<ulong, ExternalInputStates>();
 
         while (true)
         {
             Draw(simulation, configuration);
-            Console.WriteLine("1) Change R   2) Change S   3) Advance to next event   4) Reset   0) Exit");
+            Console.WriteLine("1) Change R   2) Change S   3) Advance to next event   4) Reset");
+            Console.WriteLine("5) Save current timestamp   6) Restore saved timestamp   0) Exit");
             Console.Write("Select an option: ");
 
             string? option = Console.ReadLine();
@@ -76,11 +80,96 @@ public static class Test
                 case "4":
                 {
                     simulation = CreateSimulation(configuration);
+                    savepoints = new SavepointSystem(simulation.System);
+                    savepointOwners.Clear();
+                    savedExternalInputs.Clear();
+                    break;
+                }
+                case "5":
+                {
+                    ulong timestamp = simulation.System.SimulationTime;
+                    if (savepointOwners.ContainsKey(timestamp))
+                    {
+                        Console.WriteLine("A savepoint already exists at this timestamp.");
+                    }
+                    else
+                    {
+                        ExternalInputStates inputStates = simulation.DetachExternalInputs();
+                        bool saved;
+                        try
+                        {
+                            saved = savepoints.TrySaveCurrentTimestamp();
+                        }
+                        finally
+                        {
+                            simulation.ReattachExternalInputs(inputStates);
+                        }
+
+                        if (saved == false)
+                        {
+                            Console.WriteLine("A savepoint already exists at this timestamp.");
+                        }
+                        else
+                        {
+                            if (savepointOwners.TryAdd(timestamp, savepoints) == false)
+                            {
+                                throw new InvalidOperationException($"A savepoint at {timestamp} ps was registered more than once.");
+                            }
+
+                            savedExternalInputs.Add(timestamp, inputStates);
+                            Console.WriteLine($"Saved timestamp {timestamp} ps.");
+                        }
+                    }
+
+                    WaitForEnter();
+                    break;
+                }
+                case "6":
+                {
+                    if (savedExternalInputs.Count == 0)
+                    {
+                        Console.WriteLine("There are no saved timestamps.");
+                        WaitForEnter();
+                        break;
+                    }
+
+                    List<ulong> timestamps = new List<ulong>(savedExternalInputs.Keys);
+                    timestamps.Sort();
+                    Console.WriteLine("Saved timestamps (ps):");
+                    foreach (ulong timestamp in timestamps)
+                    {
+                        Console.WriteLine($"  {timestamp}");
+                    }
+
+                    Console.Write("Enter a saved timestamp in ps (or press Enter to cancel): ");
+                    string? input = Console.ReadLine();
+                    if (string.IsNullOrWhiteSpace(input))
+                    {
+                        break;
+                    }
+
+                    if (ulong.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong selectedTimestamp) == false ||
+                    savepointOwners.TryGetValue(selectedTimestamp, out SavepointSystem? owner) == false ||
+                    savedExternalInputs.TryGetValue(selectedTimestamp, out ExternalInputStates inputStates) == false)
+                    {
+                        Console.WriteLine("Choose one of the listed saved timestamps.");
+                        WaitForEnter();
+                        break;
+                    }
+
+                    SimulatorSystem? savedSimulation = owner.GetSavedTimestamp(selectedTimestamp);
+                    if (savedSimulation == null)
+                    {
+                        throw new InvalidOperationException($"The savepoint at {selectedTimestamp} ps is missing from its savepoint system.");
+                    }
+
+                    simulation = LatchSimulation.Restore(savedSimulation, inputStates);
+                    savepoints = new SavepointSystem(simulation.System);
                     break;
                 }
                 default:
                 {
-                    Console.WriteLine("Choose 1, 2, 3, 4, or 0.");
+                    Console.WriteLine("Choose 1, 2, 3, 4, 5, 6, or 0.");
                     WaitForEnter();
                     break;
                 }
@@ -445,6 +534,8 @@ public static class Test
         double InputLengthMm
     );
 
+    private readonly record struct ExternalInputStates(LogicState R, LogicState S);
+
     private readonly record struct RgbColor(byte Red, byte Green, byte Blue);
 
     // Own the simulator's external input drivers and apply toggles before asking the simulator to update consumers.
@@ -485,6 +576,43 @@ public static class Test
             driver.LastSignal = next;
             node.SetState(driver, next);
             System.UpdateInputNodes();
+        }
+
+        public ExternalInputStates DetachExternalInputs()
+        {
+            if (RNode.DriverPins.ContainsKey(RDriver) == false || SNode.DriverPins.ContainsKey(SDriver) == false)
+            {
+                throw new InvalidOperationException("The external R/S input drivers are not attached.");
+            }
+
+            ExternalInputStates inputStates = new ExternalInputStates(RNode.State, SNode.State);
+            RNode.DriverPins.Remove(RDriver);
+            SNode.DriverPins.Remove(SDriver);
+            return inputStates;
+        }
+
+        public void ReattachExternalInputs(ExternalInputStates InputStates)
+        {
+            RNode.DriverPins.Add(RDriver, InputStates.R);
+            RDriver.LastSignal = InputStates.R;
+            RNode.SetState(RDriver, InputStates.R);
+            SNode.DriverPins.Add(SDriver, InputStates.S);
+            SDriver.LastSignal = InputStates.S;
+            SNode.SetState(SDriver, InputStates.S);
+        }
+
+        public static LatchSimulation Restore(SimulatorSystem System, ExternalInputStates InputStates)
+        {
+            Node r = System.GetInputNode(RNodeID);
+            Node s = System.GetInputNode(SNodeID);
+            OutputPin rDriver = Test.AttachInputDriver(r);
+            OutputPin sDriver = Test.AttachInputDriver(s);
+            r.SetState(rDriver, InputStates.R);
+            rDriver.LastSignal = InputStates.R;
+            s.SetState(sDriver, InputStates.S);
+            sDriver.LastSignal = InputStates.S;
+
+            return new LatchSimulation(System, r, rDriver, s, sDriver);
         }
     }
 }

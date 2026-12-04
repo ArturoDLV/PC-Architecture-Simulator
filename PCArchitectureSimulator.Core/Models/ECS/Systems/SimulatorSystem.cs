@@ -11,10 +11,10 @@ using DigitalLogicConcepts;
 
 internal sealed class SimulatorSystem : ISystem
 {
+    public ulong SimulationTime {get; private set;}
     private readonly Dictionary<uint, Node> SimulationNodes = new Dictionary<uint, Node>();
     private readonly ComponentDictionary Components;
     private readonly List<Entity> Entities = new List<Entity>();
-    public ulong SimulationTime {get; private set;}
 
     #region Initialization
 
@@ -46,6 +46,63 @@ internal sealed class SimulatorSystem : ISystem
         }
 
         Initialize();
+    }
+    
+    /// <summary>
+    /// Takes a snapshot of the provided SimulatorSystem at this particular moment in time,
+    ///     and creates a new SimulatorSystem with the same state.
+    /// This is not a deep clone of the provided SimulatorSystem, but rather a snapshot of its current state.
+    /// Everything that is mutable in the provided SimulatorSystem is deep cloned,
+    ///     while everything that is immutable is copied directly.
+    /// </summary>
+    /// <param name="Other">The SimulatorSystem to snapshot.</param>
+    /// <returns>A new SimulatorSystem with the same state as the provided one.</returns>
+    /// <exception cref="ArgumentException"></exception>
+    public SimulatorSystem(SimulatorSystem Other)
+    {
+        ArgumentNullException.ThrowIfNull(Other);
+        CloneContext context = new CloneContext();
+
+        // Copied directly
+        this.SimulationTime = Other.SimulationTime;
+        this.Entities = Other.Entities;
+        this.outputsRiseFallDelay = Other.outputsRiseFallDelay;
+        this.iBuff = Other.iBuff;
+        this.oBuff = Other.oBuff;
+        this.NextTransitionID = Other.NextTransitionID;
+
+        // Deep clones
+        foreach (KeyValuePair<uint, Node> node in Other.SimulationNodes)
+        {
+            if (node.Key != node.Value.ID)
+            {
+                throw new ArgumentException("The provided SimulatorSystem has a mismatch between node keys and values.", nameof(Other));
+            }
+
+            this.SimulationNodes.Add(node.Key, context.CloneSelf(node.Value));
+        }
+
+        this.Components = context.CloneSelf(Other.Components);
+
+        foreach (KeyValuePair<uint, Node> node in SimulationNodes)
+        {
+            DummyNodes.Add(node.Key, new DummyNode(node.Value.ID, node.Value.State));
+
+            if (node.Value.DriverPins.Count == 0)
+            {
+                NodesWithNoDrivers.Add(node.Key, node.Value);
+            }
+        }
+
+        foreach (KeyValuePair<OutputPin, ulong> activeTransition in Other.ActiveTransitions)
+        {
+            this.ActiveTransitions.Add(context.CloneSelf(activeTransition.Key), activeTransition.Value);
+        }
+
+        foreach((SignalEvent, ulong) signalEvent in Other.EventQueue.UnorderedItems)
+        {
+            this.EventQueue.Enqueue(context.CloneSelf(signalEvent.Item1), signalEvent.Item2);
+        }
     }
 
     private readonly Dictionary<uint, LogicState[]> iBuff = new Dictionary<uint, LogicState[]>();
@@ -375,7 +432,7 @@ internal sealed class SimulatorSystem : ISystem
         LogicTransitionEnd
     }
 
-    private readonly record struct SignalEvent
+    private readonly record struct SignalEvent : IDeepCloneable<SignalEvent>
     {
         public readonly OutputPin Driver;
         public readonly LogicState State;
@@ -390,6 +447,12 @@ internal sealed class SimulatorSystem : ISystem
             this.State = State;
             this.Kind = Kind;
             this.TransitionID = TransitionID;
+        }
+
+        public SignalEvent CloneSelf(CloneContext Context)
+        {
+            SignalEvent clone = new SignalEvent(Context.CloneSelf(Driver), State, Kind, TransitionID);
+            return clone;
         }
     }
 
