@@ -28,6 +28,8 @@ internal sealed class EntityManager
         this.Entities = Entities;
     }
 
+    #region Logic Device
+
     public Entity CreateLogicDevice(ComponentInputs Inputs, ComponentOutputs Outputs, ComponentLogic Logic)
     {
         ArgumentNullException.ThrowIfNull(Logic);
@@ -64,6 +66,10 @@ internal sealed class EntityManager
     {
         return TryDeleteEntity(E, EntityType.LogicDevice);
     }
+
+    #endregion
+
+    #region Wire
 
     public Entity CreateWire(double Length, InputPin Input, OutputPin Output, double PropagationRate = 7.5)
     {
@@ -129,6 +135,10 @@ internal sealed class EntityManager
     {
         return TryDeleteEntity(E, EntityType.Wire);
     }
+
+    #endregion
+
+    #region Helpers
 
     private bool TryDeleteEntity(Entity E, EntityType Type)
     {
@@ -301,3 +311,5 @@ internal sealed class EntityManager
         }
     }
 }
+
+#endregion

@@ -1,1 +1,3 @@
-PCArchitectureSimulator.Core.PublicAPI.Test.Run();
+using Helpers;
+
+Test.DoTest();
