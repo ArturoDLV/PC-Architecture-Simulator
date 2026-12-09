@@ -14,18 +14,17 @@ internal sealed class EntityManager
     private uint NextID;
     private readonly Stack<uint> FreedIDs = new Stack<uint>();
 
-    public EntityManager(ComponentDictionary Dictionary, List<Entity> Entities)
+    public EntityManager(ComponentDictionary Dictionary)
     {
         ArgumentNullException.ThrowIfNull(Dictionary);
-        ArgumentNullException.ThrowIfNull(Entities);
-
-        if (Entities.Count != 0)
-        {
-            throw new ArgumentException("The entity list must be empty when initializing the EntityManager.", nameof(Entities));
-        }
 
         this.Dictionary = Dictionary;
-        this.Entities = Entities;
+        this.Entities = new List<Entity>();
+    }
+
+    public List<Entity> GetEntities()
+    {
+        return new List<Entity>(Entities);
     }
 
     #region Logic Device

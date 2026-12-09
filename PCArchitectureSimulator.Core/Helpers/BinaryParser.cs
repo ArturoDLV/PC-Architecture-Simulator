@@ -4,7 +4,11 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 
-internal static class BinaryParser
+
+/// <summary>
+/// Provides methods for parsing and validating binary expressions used in the PC Architecture Simulator.
+/// </summary>
+public static class BinaryParser
 {
     #region Alphabet
 
@@ -13,14 +17,41 @@ internal static class BinaryParser
             letters, and the state digits 0 through 3. Whitespace is not part of an expression.
     */
 
+    /// <summary>
+    /// Open parenthesis for grouping sub-expressions; must be closed by a matching GROUP_CLOSE.
+    /// </summary>
     public const char GROUP_OPEN = '(';
+    /// <summary>
+    /// Close parenthesis for grouping sub-expressions; must match a preceding GROUP_OPEN.
+    /// </summary>
     public const char GROUP_CLOSE = ')';
+    /// <summary>
+    /// Wire operator; connects a single operand to the next term in the expression.
+    /// </summary>
     public const char OPERATOR_WIRE = '#'; // Single operand.
+    /// <summary>
+    /// Equals operator; separates the left expression from its output operand. Must appear exactly once in a valid expression.
+    /// </summary>
     public const char OPERATOR_EQUALS = '='; // Double operand.
+    /// <summary>
+    /// Logical AND operator; combines two operands.
+    /// </summary>
     public const char OPERATOR_AND = '*'; // Double operand.
+    /// <summary>
+    /// Logical OR operator; combines two operands.
+    /// </summary>
     public const char OPERATOR_OR = '+'; // Double operand.
+    /// <summary>
+    /// Logical NOT operator; negates a single operand.
+    /// </summary>
     public const char OPERATOR_NOT = '-'; // Single operand.
+    /// <summary>
+    /// Logical XOR operator; combines two operands.
+    /// </summary>
     public const char OPERATOR_XOR = '^'; // Double operand.
+    /// <summary>
+    /// Logical BUFFER operator; passes a single operand through.
+    /// </summary>
     public const char OPERATOR_BUFFER = '\''; // Single operand.
 
     private static int GetOperatorPrecedence(char Operator)
@@ -67,6 +98,11 @@ internal static class BinaryParser
         }
     }
 
+    /// <summary>
+    /// Determines whether the given expression contains only valid characters from the defined alphabet.
+    /// </summary>
+    /// <param name="Expression"></param>
+    /// <returns></returns>
     public static bool IsAlphabet(String Expression)
     {
         foreach (Char c in Expression)

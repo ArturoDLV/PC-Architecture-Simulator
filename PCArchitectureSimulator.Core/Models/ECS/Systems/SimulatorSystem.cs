@@ -88,10 +88,17 @@ internal sealed class SimulatorSystem : ISystem
         {
             DummyNodes.Add(node.Key, new DummyNode(node.Value.ID, node.Value.State));
 
-            if (node.Value.DriverPins.Count == 0)
+            if (node.Value.Name == null)
             {
-                NodesWithNoDrivers.Add(node.Key, node.Value);
+                continue;
             }
+
+            NodesWithNoDrivers.Add(node.Value.Name, node.Value);
+        }
+
+        foreach (KeyValuePair<Node, OutputPin> dummyDriver in Other.DummyDrivers)
+        {
+            this.DummyDrivers.Add(context.CloneSelf(dummyDriver.Key), context.CloneSelf(dummyDriver.Value));
         }
 
         foreach (KeyValuePair<OutputPin, ulong> activeTransition in Other.ActiveTransitions)
@@ -177,11 +184,20 @@ internal sealed class SimulatorSystem : ISystem
         // Determine which nodes have no drivers, and create dummy nodes for all nodes in the simulation
         foreach (KeyValuePair<uint, Node> node in SimulationNodes)
         {
-            DummyNodes.Add(node.Key, new DummyNode(node.Value.ID, node.Value.State));
+            DummyNodes.Add(node.Key, new DummyNode(node.Value.ID, node.Value.State, node.Value.Name));
 
             if (node.Value.DriverPins.Count == 0)
             {
-                NodesWithNoDrivers.Add(node.Key, node.Value);
+                if (node.Value.Name == null)
+                {
+                    throw new InvalidOperationException("A node with no drivers has a null name, which should never happen.");
+                }
+
+                NodesWithNoDrivers.Add(node.Value.Name, node.Value);
+
+                OutputPin dummyDriver = new OutputPin(ImmutableArray.Create([node.Value]), null);
+                node.Value.DriverPins.Add(dummyDriver, LogicState.Unknown);
+                DummyDrivers.Add(node.Value, dummyDriver);
             }
         }
     }
@@ -248,36 +264,27 @@ internal sealed class SimulatorSystem : ISystem
             through dummy nodes, which allows the simulation to communicate the state of the node to the outside world.
     */
 
-    private readonly Dictionary<uint, Node> NodesWithNoDrivers = new Dictionary<uint, Node>();
+    private readonly Dictionary<String, Node> NodesWithNoDrivers = new Dictionary<String, Node>();
+    private readonly Dictionary<Node, OutputPin> DummyDrivers = new Dictionary<Node, OutputPin>();
 
-    public Node GetInputNode(uint ID)
+    public void UpdateInputNode(String Name, LogicState State)
     {
-        if (NodesWithNoDrivers.TryGetValue(ID, out Node? node) == false)
+        if (NodesWithNoDrivers.TryGetValue(Name, out Node? node) == false)
         {
-            throw new ArgumentException("Provided ID does not represent an input node in the simulation.", nameof(ID));
+            throw new ArgumentException("Provided name does not represent an input node in the simulation.", nameof(Name));
         }
 
         if (node == null)
         {
-            throw new InvalidProgramException("An error occurred during initialization. The input node for the provided ID is null, which should never happen.");
+            throw new InvalidProgramException("An error occurred during initialization. The input node for the provided name is null, which should never happen.");
         }
-
-        return node;
-    }
-
-    public void UpdateInputNodes()
-    {
-        HashSet<Entity> affectedEntities = new HashSet<Entity>();
-        foreach (KeyValuePair<uint, Node> pair in NodesWithNoDrivers)
+        if (DummyDrivers.TryGetValue(node, out OutputPin? dummyDriver) == false)
         {
-            Node node = pair.Value;
-            foreach (Entity entity in node.ConsumerEntities)
-            {
-                affectedEntities.Add(entity);
-            }
+            throw new InvalidProgramException("An error occurred during initialization. The dummy driver for the provided node is null, which should never happen.");
         }
 
-        foreach (Entity entity in affectedEntities)
+        node.SetState(dummyDriver, State);
+        foreach (Entity entity in node.ConsumerEntities)
         {
             switch (entity.Type)
             {
@@ -310,6 +317,12 @@ internal sealed class SimulatorSystem : ISystem
         }
 
         return node;
+    }
+
+    public List<uint> GetDummyNodeIDs()
+    {
+        List<uint> ids = new List<uint>(DummyNodes.Keys);
+        return ids;
     }
 
     #endregion

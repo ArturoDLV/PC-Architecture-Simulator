@@ -9,19 +9,29 @@ using Helpers;
 internal sealed class Node : IDeepCloneable<Node>
 {
     public readonly uint ID;
+    public String? Name;
 
     #region Constructors
 
-    public Node(uint ID)
+    public Node(uint ID, String Name)
     {
         this.ID = ID;
-        this.State = LogicState.HighImpedance;
+        this.State = LogicState.Unknown;
+        this.Name = Name;
     }
 
     public Node(uint ID, LogicState InitialState)
     {
         this.ID = ID;
         this.State = InitialState;
+        this.Name = null;
+    }
+
+    public Node(uint ID, String? Name, LogicState InitialState)
+    {
+        this.ID = ID;
+        this.State = InitialState;
+        this.Name = Name;
     }
 
     #endregion
@@ -137,7 +147,7 @@ internal sealed class Node : IDeepCloneable<Node>
 
     public Node CloneSelf(CloneContext Context)
     {
-        Node clone = new Node(this.ID, this.State);
+        Node clone = new Node(this.ID, this.Name, this.State);
         Context.Register(this, clone);
 
         foreach (KeyValuePair<OutputPin, LogicState> driver in DriverPins)

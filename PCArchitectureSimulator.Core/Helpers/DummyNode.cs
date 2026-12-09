@@ -1,5 +1,7 @@
 namespace Helpers;
 
+using System;
+
 using DigitalLogicConcepts;
 
 /// <summary>
@@ -9,9 +11,11 @@ using DigitalLogicConcepts;
 ///     while still allowing the simulation to notify the state of the node.
 /// </summary>
 /// <param name="ID">The ID of the node it represents. This connects the dummy node to the actual nodes.</param>
+/// <param name="Name">The name of the node.</param>
 /// <param name="State">The currently assigned state of the node.</param>
-internal sealed class DummyNode(uint ID, LogicState State)
+internal sealed class DummyNode(uint ID, LogicState State, String? Name = null)
 {
     public readonly uint ID = ID;
+    public readonly String? Name = Name;
     public LogicState State = State;
 }

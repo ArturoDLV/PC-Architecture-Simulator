@@ -8,6 +8,7 @@ using Helpers;
 internal sealed class OutputPin : IDeepCloneable<OutputPin>
 {
     public ImmutableArray<Node> ConnectedNodes {get; private set;}
+
     /// <summary>
     /// Ohm of resistance that the output pin presents to the connected nodes.
     /// </summary>
@@ -15,7 +16,7 @@ internal sealed class OutputPin : IDeepCloneable<OutputPin>
     public LogicState LastSignal;
     public readonly bool IsPassive;
 
-    public OutputPin(ImmutableArray<Node> ConnectedNodes, uint? DrivingResistance, LogicState LastSignal = LogicState.HighImpedance, bool IsPassive = false)
+    public OutputPin(ImmutableArray<Node> ConnectedNodes, uint? DrivingResistance, LogicState LastSignal = LogicState.Unknown, bool IsPassive = false)
     {
         if (ConnectedNodes.IsDefault)
         {

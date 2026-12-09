@@ -1,6 +1,10 @@
 # Core Project TODO
 
-## Add a way to turn expressions into circuits
-- Use the new parser to turn postfix expressions into circuits.
+## Improve circuits from expressions:
+- Add NAND, NOR, XNOR.
+- Investigate whether multi-input primitives is worth it or should be constructed from simpler circuits.
 
-## Add public API
+## Improve Circuit Interface
+- Add Savepoint support.
+- Add a way to visualize intermediate (not named) nodes.
+- Add reading circuit from text file.
