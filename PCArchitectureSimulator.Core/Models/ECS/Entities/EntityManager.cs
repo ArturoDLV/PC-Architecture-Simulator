@@ -216,6 +216,10 @@ internal sealed class EntityManager
         {
             ArgumentNullException.ThrowIfNull(inputPin);
             ArgumentNullException.ThrowIfNull(inputPin.SourceNode);
+            if (inputPin.InputCapacitance == 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(Inputs), "Input capacitance cannot be zero.");
+            }
         }
     }
 
@@ -233,6 +237,11 @@ internal sealed class EntityManager
             if (pin.ConnectedNodes.IsDefaultOrEmpty)
             {
                 throw new ArgumentException("Output pins must be connected to at least one node.", nameof(Outputs));
+            }
+
+            if (pin.DrivingResistance == 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(Outputs), "Driving resistance cannot be zero.");
             }
 
             foreach (Node? node in pin.ConnectedNodes)
@@ -309,6 +318,6 @@ internal sealed class EntityManager
             }
         }
     }
-}
 
-#endregion
+    #endregion
+}

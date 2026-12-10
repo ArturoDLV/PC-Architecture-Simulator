@@ -86,7 +86,7 @@ internal sealed class SimulatorSystem : ISystem
 
         foreach (KeyValuePair<uint, Node> node in SimulationNodes)
         {
-            DummyNodes.Add(node.Key, new DummyNode(node.Value.ID, node.Value.State));
+            DummyNodes.Add(node.Key, new DummyNode(node.Value.ID, node.Value.State, node.Value.Name));
 
             if (node.Value.Name == null)
             {
@@ -278,12 +278,15 @@ internal sealed class SimulatorSystem : ISystem
         {
             throw new InvalidProgramException("An error occurred during initialization. The input node for the provided name is null, which should never happen.");
         }
+
         if (DummyDrivers.TryGetValue(node, out OutputPin? dummyDriver) == false)
         {
             throw new InvalidProgramException("An error occurred during initialization. The dummy driver for the provided node is null, which should never happen.");
         }
 
         node.SetState(dummyDriver, State);
+        DummyNodes[node.ID].State = node.State;
+
         foreach (Entity entity in node.ConsumerEntities)
         {
             switch (entity.Type)
@@ -497,7 +500,6 @@ internal sealed class SimulatorSystem : ISystem
         ImmutableArray<InputPin> inputPins = Components.InputNodes[ID].Inputs;
         LogicState[] inputStates = iBuff[ID];
 
-        List<int> changedInputIndices = new List<int>();
         for (int i = 0; i < inputPins.Length; i++)
         {
             Node sourceNode = inputPins[i].SourceNode ?? throw new InvalidOperationException("Input pin has a null SourceNode, which should never happen.");

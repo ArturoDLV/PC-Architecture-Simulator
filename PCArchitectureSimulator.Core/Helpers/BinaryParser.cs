@@ -38,9 +38,17 @@ public static class BinaryParser
     /// </summary>
     public const char OPERATOR_AND = '*'; // Double operand.
     /// <summary>
+    /// Logical NAND operator; combines two operands and negates the result.
+    /// </summary>
+    public const char OPERATOR_NAND = '.'; // Double operand.
+    /// <summary>
     /// Logical OR operator; combines two operands.
     /// </summary>
     public const char OPERATOR_OR = '+'; // Double operand.
+    /// <summary>
+    /// Logical NOR operator; combines two operands and negates the result.
+    /// </summary>
+    public const char OPERATOR_NOR = '%'; // Double operand.
     /// <summary>
     /// Logical NOT operator; negates a single operand.
     /// </summary>
@@ -49,6 +57,10 @@ public static class BinaryParser
     /// Logical XOR operator; combines two operands.
     /// </summary>
     public const char OPERATOR_XOR = '^'; // Double operand.
+    /// <summary>
+    /// Logical XNOR operator; combines two operands and negates the result.
+    /// </summary>
+    public const char OPERATOR_XNOR = '~'; // Double operand.
     /// <summary>
     /// Logical BUFFER operator; passes a single operand through.
     /// </summary>
@@ -80,20 +92,40 @@ public static class BinaryParser
                 return 4;
             }
             case OPERATOR_AND:
+            case OPERATOR_NAND:
             {
                 return 3;
             }
             case OPERATOR_XOR:
+            case OPERATOR_XNOR:
             {
                 return 2;
             }
             case OPERATOR_OR:
+            case OPERATOR_NOR:
             {
                 return 1;
             }
             default:
             {
                 return -1;
+            }
+        }
+    }
+
+    private static bool IsSingleOperandOperator(char Operator)
+    {
+        switch (Operator)
+        {
+            case OPERATOR_WIRE:
+            case OPERATOR_NOT:
+            case OPERATOR_BUFFER:
+            {
+                return true;
+            }
+            default:
+            {
+                return false;
             }
         }
     }
@@ -105,6 +137,11 @@ public static class BinaryParser
     /// <returns></returns>
     public static bool IsAlphabet(String Expression)
     {
+        if (String.IsNullOrWhiteSpace(Expression) == true)
+        {
+            return false;
+        }
+
         foreach (Char c in Expression)
         {
             if (Char.IsLetter(c) == true)
@@ -119,9 +156,12 @@ public static class BinaryParser
                 case OPERATOR_WIRE:
                 case OPERATOR_EQUALS:
                 case OPERATOR_AND:
+                case OPERATOR_NAND:
                 case OPERATOR_OR:
+                case OPERATOR_NOR:
                 case OPERATOR_NOT:
                 case OPERATOR_XOR:
+                case OPERATOR_XNOR:
                 case OPERATOR_BUFFER:
                 case '0':
                 case '1':
@@ -177,7 +217,8 @@ public static class BinaryParser
             4. A letter sequence or a single digit from 0 to 3 is a constant logic operand.
             5. GROUP_OPEN and GROUP_CLOSE must be balanced; groups cannot be empty.
             6. OPERATOR_WIRE, OPERATOR_NOT, and OPERATOR_BUFFER are prefix-only operators.
-            7. OPERATOR_AND, OPERATOR_OR, and OPERATOR_XOR are binary operators and require
+            7. OPERATOR_AND, OPERATOR_NAND, OPERATOR_OR, OPERATOR_NOR, OPERATOR_XOR,
+                and OPERATOR_XNOR are binary operators and require
                 a completed term on the left and a valid term on the right.
             8. Adjacent operands or groups must be separated by a binary operator.
         */
@@ -348,8 +389,11 @@ public static class BinaryParser
                     continue;
                 }
                 case OPERATOR_AND:
+                case OPERATOR_NAND:
                 case OPERATOR_OR:
+                case OPERATOR_NOR:
                 case OPERATOR_XOR:
+                case OPERATOR_XNOR:
                 {
                     hasOperator = true;
                     context.HasContent = true;
@@ -551,7 +595,7 @@ public static class BinaryParser
                 continue;
             }
 
-            // Operators and parenthesis
+            // Constants, operators and parenthesis
             switch(c)
             {
                 case '0':
@@ -590,25 +634,28 @@ public static class BinaryParser
                 default:
                 {
                     int precedence = GetOperatorPrecedence(c);
-
-                    while (stack.Count > 0)
+                    
+                    if (IsSingleOperandOperator(c) == false)
                     {
-                        String top = stack.Peek();
-
-                        if (top == GROUP_OPEN.ToString())
+                        while (stack.Count > 0)
                         {
+                            String top = stack.Peek();
+
+                            if (top == GROUP_OPEN.ToString())
+                            {
+                                break;
+                            }
+
+                            int topPrecedence = GetOperatorPrecedence(top[0]);
+
+                            if (topPrecedence >= precedence)
+                            {
+                                postfix.Add(stack.Pop());
+                                continue;
+                            }
+
                             break;
                         }
-
-                        int topPrecedence = GetOperatorPrecedence(top[0]);
-
-                        if (topPrecedence >= precedence)
-                        {
-                            postfix.Add(stack.Pop());
-                            continue;
-                        }
-
-                        break;
                     }
 
                     stack.Push(c.ToString());

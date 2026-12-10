@@ -63,8 +63,9 @@ internal sealed class CircuitBuilder
             {
                 LogicState state = (LogicState)((int)op - (int)'0');
 
-                Node node = new Node(NextNodeId, null, state);
                 String constant = NextNodeId.ToString(CultureInfo.InvariantCulture);
+                Node node = new Node(NextNodeId, constant, state);
+                node.DriverPins.Add(new OutputPin(ImmutableArray.Create([node]), null, state, false), state);
                 NextNodeId++;
 
                 Nodes.Add(constant, node);
@@ -101,8 +102,11 @@ internal sealed class CircuitBuilder
                     continue;
                 }
                 case BinaryParser.OPERATOR_AND:
+                case BinaryParser.OPERATOR_NAND:
                 case BinaryParser.OPERATOR_XOR:
+                case BinaryParser.OPERATOR_NOR:
                 case BinaryParser.OPERATOR_OR:
+                case BinaryParser.OPERATOR_XNOR:
                 {
                     String A = operators.Pop();
                     String B = operators.Pop();
@@ -117,11 +121,10 @@ internal sealed class CircuitBuilder
                 }
                 case BinaryParser.OPERATOR_EQUALS:
                 {
-                    String A = operators.Pop();
-                    String B = operators.Pop();
+                    String target = operators.Pop();
+                    String result = operators.Pop();
 
-                    Nodes[B].Name = Nodes[A].Name;
-                    Nodes[A] = Nodes[B];
+                    Nodes[result] = Nodes[target];
 
                     break;
                 }
@@ -300,14 +303,29 @@ internal sealed class CircuitBuilder
                 logic = LogicFunctions.AND;
                 break;
             }
+            case BinaryParser.OPERATOR_NAND:
+            {
+                logic = LogicFunctions.NAND;
+                break;
+            }
             case BinaryParser.OPERATOR_XOR:
             {
                 logic = LogicFunctions.XOR;
                 break;
             }
+            case BinaryParser.OPERATOR_XNOR:
+            {
+                logic = LogicFunctions.XNOR;
+                break;
+            }
             case BinaryParser.OPERATOR_OR:
             {
                 logic = LogicFunctions.OR;
+                break;
+            }
+            case BinaryParser.OPERATOR_NOR:
+            {
+                logic = LogicFunctions.NOR;
                 break;
             }
             default:

@@ -14,9 +14,10 @@ internal sealed class SavepointSystem : ISystem
 
     public SimulatorSystem? GetSavedTimestamp(ulong Timestamp)
     {
-        if (SavedTimestamps.TryGetValue(Timestamp, out SimulatorSystem? saved))
+        if (SavedTimestamps.TryGetValue(Timestamp, out SimulatorSystem? saved) == true)
         {
-            return saved;
+            SimulatorSystem restoredSimulation = new SimulatorSystem(saved);
+            return restoredSimulation;
         }
 
         return null;

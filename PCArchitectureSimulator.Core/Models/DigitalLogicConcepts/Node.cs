@@ -9,7 +9,7 @@ using Helpers;
 internal sealed class Node : IDeepCloneable<Node>
 {
     public readonly uint ID;
-    public String? Name;
+    public readonly String? Name;
 
     #region Constructors
 

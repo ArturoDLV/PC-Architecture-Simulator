@@ -5,13 +5,15 @@ CircuitInterface circuit = new CircuitInterface();
 
 circuit.AddToCircuit("#SetWire=Set", 1, 1, 1, 100, 7);
 circuit.AddToCircuit("#ResetWire=Reset", 1, 1, 1, 100, 7);
-circuit.AddToCircuit("-(Set+#Q)=Qn", 3, 5, 30, 10, 7);
-circuit.AddToCircuit("-(Reset+#Qn)=Q", 3, 5, 30, 10, 7);
+circuit.AddToCircuit("Set%#Q=Qn", 3, 5, 30, 10, 7);
+circuit.AddToCircuit("Reset%#Qn=Q", 3, 5, 30, 10, 7);
 
 circuit.BuildCircuit();
 circuit.ChangeInput("SetWire", LogicState.Low);
 circuit.ChangeInput("ResetWire", LogicState.Low);
+circuit.AdvanceToNextEvent();
 
+ulong lastSavedTime = 0;
 
 while (true)
 {
@@ -52,7 +54,7 @@ while (true)
     Console.WriteLine();
     ChangeToWhite();
     LineSeparator();
-    Console.Write("Enter an option (1-3): ");
+    Console.Write("Enter an option (1-5): ");
     String? option = Console.ReadLine();
 
     switch (option)
@@ -72,6 +74,23 @@ while (true)
         case "3":
         {
             circuit.AdvanceToNextEvent();
+            continue;
+        }
+        case "4":
+        {
+            lastSavedTime = circuit.GetCurrentSimulationTime();
+            circuit.SaveSimulationState();
+            continue;
+        }
+        case "5":
+        {
+            if (lastSavedTime == 0)
+            {
+                continue;
+            }
+
+            circuit.RestoreSimulationState(lastSavedTime);
+
             continue;
         }
         default:
@@ -109,6 +128,8 @@ void Display()
     Console.WriteLine("1. Flip S.");
     Console.WriteLine("2. Flip R.");
     Console.WriteLine("3. Advance to next step.");
+    Console.WriteLine("4. Save state.");
+    Console.WriteLine("5. Load last saved state.");
     LineSeparator();
 }
 

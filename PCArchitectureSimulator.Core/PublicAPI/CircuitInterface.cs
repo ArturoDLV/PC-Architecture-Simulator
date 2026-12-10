@@ -14,6 +14,7 @@ using ECSSystems;
 public sealed class CircuitInterface
 {
     private SimulatorSystem? Simulation;
+    private SavepointSystem? Savepoints;
     private List<DummyNode>? DummyNodes;
     private readonly CircuitBuilder Circuit = new CircuitBuilder();
 
@@ -93,6 +94,7 @@ public sealed class CircuitInterface
         }
 
         Simulation = Circuit.BuildCircuit();
+        Savepoints = new SavepointSystem(Simulation);
     
         DummyNodes = new List<DummyNode>();
         foreach (uint id in Simulation.GetDummyNodeIDs())
@@ -188,5 +190,46 @@ public sealed class CircuitInterface
         }
 
         return Simulation.SimulationTime;
+    }
+
+    /// <summary>
+    /// Saves the current state of the simulation, allowing for future restoration to this point.
+    /// </summary>
+    /// <exception cref="InvalidOperationException"></exception>
+    public void SaveSimulationState()
+    {
+        if ((Simulation == null) || (Savepoints == null))
+        {
+            throw new InvalidOperationException("Cannot save simulation state before building the circuit.");
+        }
+
+        Savepoints.TrySaveCurrentTimestamp();
+    }
+
+    /// <summary>
+    /// Restores the simulation to a previously saved state based on the provided timestamp. If no saved state exists for the given timestamp, an exception is thrown.
+    /// </summary>
+    /// <param name="timestamp">The timestamp of the saved state to restore.</param>
+    /// <exception cref="InvalidOperationException"></exception>
+    /// <exception cref="ArgumentException"></exception>
+    public void RestoreSimulationState(ulong timestamp)
+    {
+        if ((Simulation == null) || (Savepoints == null))
+        {
+            throw new InvalidOperationException("Cannot restore simulation state before building the circuit.");
+        }
+
+        SimulatorSystem? saved = Savepoints.GetSavedTimestamp(timestamp);
+        if (saved == null)
+        {
+            throw new ArgumentException($"No saved state found for timestamp {timestamp}.", nameof(timestamp));
+        }
+
+        Simulation = saved;
+        DummyNodes = new List<DummyNode>();
+        foreach (uint id in Simulation.GetDummyNodeIDs())
+        {
+            DummyNodes.Add(Simulation.GetDummyNode(id));
+        }
     }
 }
