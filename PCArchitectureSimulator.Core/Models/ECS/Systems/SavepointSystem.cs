@@ -4,13 +4,7 @@ using System.Collections.Generic;
 
 internal sealed class SavepointSystem : ISystem
 {
-    private readonly SimulatorSystem SavedSimulation;
     private readonly Dictionary<ulong, SimulatorSystem> SavedTimestamps = new Dictionary<ulong, SimulatorSystem>();
-
-    public SavepointSystem(SimulatorSystem SavedSimulation)
-    {
-        this.SavedSimulation = SavedSimulation;
-    }
 
     public SimulatorSystem? GetSavedTimestamp(ulong Timestamp)
     {
@@ -23,7 +17,7 @@ internal sealed class SavepointSystem : ISystem
         return null;
     }
 
-    public bool TrySaveCurrentTimestamp()
+    public bool TrySaveCurrentTimestamp(SimulatorSystem SavedSimulation)
     {
         ulong currentTimestamp = SavedSimulation.SimulationTime;
         if (SavedTimestamps.ContainsKey(currentTimestamp))

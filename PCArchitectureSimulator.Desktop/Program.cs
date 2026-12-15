@@ -1,5 +1,4 @@
-﻿using System;
-using Avalonia;
+﻿using Avalonia;
 
 namespace PC_Architecture_Simulator;
 

@@ -6,8 +6,9 @@
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         x:Class="PC_Architecture_Simulator.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Icon="/Assets/avalonia-logo.ico"
-        Title="PC_Architecture_Simulator">
+        Icon="/Assets/icon.ico"
+        Title="Time-Aware Digital Logic Simulator"
+        WindowState="Maximized">
 
     <Design.DataContext>
         <!-- This only sets the DataContext for the previewer in an IDE,
@@ -15,8 +16,121 @@
         <vm:MainViewModel />
     </Design.DataContext>
 
-    <TextBox Text="{Binding Greeting}"
-             HorizontalAlignment="Center"
-             VerticalAlignment="Center" />
+    <Window.Styles>
+        <Style Selector="Button.danger-action">
+            <Setter Property="Background" Value="DarkRed"/>
+        </Style>
+        <Style Selector="Button.primary-action">
+            <Setter Property="Background" Value="DarkGreen"/>
+        </Style>
+        <Style Selector="Button.stateful-action:disabled">
+            <Setter Property="Background" Value="Gray"/>
+            <Setter Property="Foreground" Value="DarkGray"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid Name="ResponsiveRoot" ColumnDefinitions="2*,3*" ColumnSpacing="16" Margin="16">
+        <Border Grid.Column="0" BorderThickness="2" BorderBrush="White">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="20">
+                    <Border Margin="20" Background="DarkCyan"><TextBlock Margin="0 5" HorizontalAlignment="Center">Expression:</TextBlock></Border>
+                    <TextBlock Margin="5">This field is mandatory, and must be valid</TextBlock>
+                    <TextBox Name="Expression" HorizontalAlignment="Stretch" PlaceholderText="Enter a new expression..." KeyDown="Expression_OnKeyDown" TextChanged="ParameterInput_OnTextChanged"/>
+                    <Border Margin="20" Background="DarkCyan"><TextBlock Margin="0 5" HorizontalAlignment="Center">Modifiers:</TextBlock></Border>
+                    <TextBlock Margin="5">Fields left blank will take their default value instead</TextBlock>
+                    <StackPanel Margin="10">
+                        <TextBlock Margin="10">Gate Internal Delay [ps]:</TextBlock>
+                        <NumericUpDown Name="InternalDelay" HorizontalAlignment="Stretch" Maximum="4294967295" Minimum="0" Increment="100" PlaceholderText="Default: 2000"/>
+                        <TextBlock Margin="10">Gate Input Capacitance [pF]:</TextBlock>
+                        <NumericUpDown Name="InputCapacitance" HorizontalAlignment="Stretch" Maximum="4294967295" Minimum="0" Increment="1" PlaceholderText="Default: 5"/>
+                        <TextBlock Margin="10">Gate Output Driver Resistance [Ω]:</TextBlock>
+                        <NumericUpDown Name="OutputResistance" HorizontalAlignment="Stretch" Maximum="4294967295" Minimum="0" Increment="1" PlaceholderText="Default: 30"/>
+                        <TextBlock Margin="10">Wire Length [mm]:</TextBlock>
+                        <NumericUpDown Name="WireLength" HorizontalAlignment="Stretch" Maximum="4294967295" Minimum="0.1" Increment="1" PlaceholderText="Default: 1.00"/>
+                        <TextBlock Margin="10">Wire Propagation Rate [ps/mm]:</TextBlock>
+                        <NumericUpDown Name="PropagationRate" HorizontalAlignment="Stretch" Maximum="4294967295" Minimum="0.01" Increment="0.1" PlaceholderText="Default: 7.50"/>
+                    </StackPanel>
+                    <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Margin="20">
+                        <Button Click="AddToCircuit_OnClick" Margin="10" Background="DarkGreen">Add to Circuit</Button>
+                        <Button Name="ClearParametersButton" Classes="danger-action stateful-action" Click="Clear_OnClick" Margin="10" IsEnabled="False">Clear</Button>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <Border Grid.Column="1" BorderThickness="2" BorderBrush="White">
+            <Grid RowDefinitions="*,Auto" Margin="20">
+            <TableView Grid.Row="0" Name="Table" ItemsSource="{Binding CircuitAdditions}" CanUserResizeColumns="False" ClipToBounds="True" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                <TableView.Resources>
+                    <DataTemplate x:Key="WrappedHeaderTemplate">
+                        <TextBlock Text="{Binding}"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"/>
+                    </DataTemplate>
+                    <ControlTheme x:Key="TableCellTheme" TargetType="TableViewCell">
+                        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                        <Setter Property="Template">
+                            <ControlTemplate>
+                                <Border Background="{TemplateBinding Background}"
+                                        BorderBrush="Gray"
+                                        BorderThickness="0,0,1,0">
+                                    <ContentPresenter Content="{TemplateBinding Content}"
+                                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                      Padding="{TemplateBinding Padding}"
+                                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter>
+                    </ControlTheme>
+                </TableView.Resources>
+                <TableView.Styles>
+                    <Style Selector="TableViewRow">
+                        <Setter Property="BorderBrush" Value="gray"/>
+                        <Setter Property="BorderThickness" Value="1,1,1,1"/>
+                        <Setter Property="Padding" Value="5,0,5,0"/>
+                        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                    </Style>
+                    <Style Selector="TableViewColumnHeader">
+                        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                        <Setter Property="BorderBrush" Value="Gray"/>
+                        <Setter Property="BorderThickness" Value="0,0,1,0"/>
+                    </Style>
+                </TableView.Styles>
+                <TableView.Columns>
+                    <TableViewColumn Header="Expression" HeaderTemplate="{StaticResource WrappedHeaderTemplate}" Width="2*" HorizontalContentAlignment="Center" CellTheme="{StaticResource TableCellTheme}">
+                        <TableViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBox Text="{Binding Expression}"
+                                         IsReadOnly="True"
+                                         TextAlignment="Center"
+                                         TextWrapping="NoWrap"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                         ScrollViewer.VerticalScrollBarVisibility="Disabled"/>
+                            </DataTemplate>
+                        </TableViewColumn.CellTemplate>
+                    </TableViewColumn>
+                    <TableViewColumn Binding="{Binding InternalDelay, StringFormat='{}{0:D} ps'}" Header="Internal Delay" HeaderTemplate="{StaticResource WrappedHeaderTemplate}" Width="*" HorizontalContentAlignment="Center" CellTheme="{StaticResource TableCellTheme}"/>
+                    <TableViewColumn Binding="{Binding InputCapacitance, StringFormat='{}{0:D} pF'}" Header="Input Capacitance" HeaderTemplate="{StaticResource WrappedHeaderTemplate}" Width="*" HorizontalContentAlignment="Center" CellTheme="{StaticResource TableCellTheme}"/>
+                    <TableViewColumn Binding="{Binding DriverResistance, StringFormat='{}{0:D} Ω'}" Header="Output Resistance" HeaderTemplate="{StaticResource WrappedHeaderTemplate}" Width="*" HorizontalContentAlignment="Center" CellTheme="{StaticResource TableCellTheme}"/>
+                    <TableViewColumn Binding="{Binding WireLength, StringFormat='{}{0:F2} mm'}" Header="Wire Length" HeaderTemplate="{StaticResource WrappedHeaderTemplate}" Width="*" HorizontalContentAlignment="Center" CellTheme="{StaticResource TableCellTheme}"/>
+                    <TableViewColumn Binding="{Binding PropagationRate, StringFormat='{}{0:F2} ps/mm'}" Header="Wire Propagation Rate" HeaderTemplate="{StaticResource WrappedHeaderTemplate}" Width="2*" HorizontalContentAlignment="Center" CellTheme="{StaticResource TableCellTheme}"/>
+                    <TableViewColumn Header="Delete" HeaderTemplate="{StaticResource WrappedHeaderTemplate}" Width="*" HorizontalContentAlignment="Center" CellTheme="{StaticResource TableCellTheme}">
+                        <TableViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Background="DarkRed" Content="Delete" Click="DeleteRow_OnClick"/>
+                            </DataTemplate>
+                        </TableViewColumn.CellTemplate>
+                    </TableViewColumn>
+                </TableView.Columns>
+            </TableView>
+            <Border Grid.Row="1" BorderThickness="1" BorderBrush="white"><StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal" Margin="20">
+                <Button Name="SimulateButton" Classes="primary-action stateful-action" Click="Run_OnClick" Margin="10" IsEnabled="False">Build and Simulate</Button>
+                <Button Background="DarkBlue" Name="AddFromFileButton" Click="AddFromFile_OnClick" Margin="10">Add From File</Button>
+                <Button Name="ClearCircuitButton" Classes="secondary-action stateful-action" Click="Restart_OnClick" Margin="10" IsEnabled="False">Reset</Button>
+            </StackPanel></Border>
+            </Grid>
+        </Border>
+    </Grid>
 
 </Window>

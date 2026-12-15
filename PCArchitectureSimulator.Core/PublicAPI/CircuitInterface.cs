@@ -19,67 +19,21 @@ public sealed class CircuitInterface
     private readonly CircuitBuilder Circuit = new CircuitBuilder();
 
     /// <summary>
-    /// Adds a circuit to the simulator based on the provided boolean expression and circuit parameters.
+    /// Adds a circuit expression to the circuit being built.
+    /// This method should be called before building the circuit.
+    /// Once the circuit is built, no further components can be added.
     /// </summary>
-    /// <param name="Expression">The boolean expression representing the circuit. Must be valid</param>
-    /// <param name="InternalDelay">The internal delay of the circuit's gates.</param>
-    /// <param name="InputCapacitance">The input capacitance of the circuit</param>
-    /// <param name="DriverResistance">The driver resistance of the circuit</param>
-    /// <param name="WireLength">The length of the wire in the circuit</param>
-    /// <param name="PropagationRate">The rate at which signals propagate through wires</param>
-    /// <exception cref="ArgumentException"></exception>
-    public void AddToCircuit(string Expression, uint InternalDelay, uint InputCapacitance, uint DriverResistance, double WireLength, double PropagationRate)
+    /// <param name="Expression">The circuit expression to add.</param>
+    /// <exception cref="InvalidOperationException">Thrown when trying to add to the circuit after it has been built.</exception>
+    public void AddToCircuit(CircuitExpression Expression)
     {
         if (Simulation != null)
         {
             throw new InvalidOperationException("Cannot add to circuit after building is complete.");
         }
 
-        if (BinaryParser.IsAlphabet(Expression) == false)
-        {
-            throw new ArgumentException("Expression must contain only valid characters.", nameof(Expression));
-        }
-
-        if (InternalDelay == 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(InternalDelay), "Internal delay cannot be 0.");
-        }
-
-        if (BinaryParser.ValidateSyntax(Expression) != null)
-        {
-            throw new ArgumentException("Expression has invalid syntax.", nameof(Expression));
-        }
-
-        if (InputCapacitance == 0)
-        {
-            throw new ArgumentException("Input capacitance must be greater than zero.", nameof(InputCapacitance));
-        }
-
-        if (DriverResistance == 0)
-        {
-            throw new ArgumentException("Driver resistance must be greater than zero.", nameof(DriverResistance));
-        }
-
-        if (double.IsNaN(WireLength) || double.IsInfinity(WireLength))
-        {
-            throw new ArgumentException("Wire length must be a valid number.", nameof(WireLength));
-        }
-        if (WireLength <= 0)
-        {
-            throw new ArgumentException("Wire length must be greater than zero.", nameof(WireLength));
-        }
-
-        if (double.IsNaN(PropagationRate) || double.IsInfinity(PropagationRate))
-        {
-            throw new ArgumentException("Propagation rate must be a valid number.", nameof(PropagationRate));
-        }
-        if (PropagationRate <= 0)
-        {
-            throw new ArgumentException("Propagation rate must be greater than zero.", nameof(PropagationRate));
-        }
-
-        List<String> prefixExpression = BinaryParser.Parse(Expression);
-        Circuit.AddToCircuit(prefixExpression, InternalDelay, InputCapacitance, DriverResistance, WireLength, PropagationRate);
+        List<String> postfixExpression = BinaryParser.Parse(Expression.Expression);
+        Circuit.AddToCircuit(postfixExpression, Expression.InternalDelay, Expression.InputCapacitance, Expression.DriverResistance, Expression.WireLength, Expression.PropagationRate);
     }
     
     /// <summary>
@@ -94,7 +48,7 @@ public sealed class CircuitInterface
         }
 
         Simulation = Circuit.BuildCircuit();
-        Savepoints = new SavepointSystem(Simulation);
+        Savepoints = new SavepointSystem();
     
         DummyNodes = new List<DummyNode>();
         foreach (uint id in Simulation.GetDummyNodeIDs())
@@ -120,6 +74,11 @@ public sealed class CircuitInterface
         if (string.IsNullOrEmpty(InputName) == true)
         {
             throw new ArgumentException("Input name cannot be null or empty.", nameof(InputName));
+        }
+
+        if (Enum.IsDefined(State) == false)
+        {
+            throw new ArgumentException("Invalid logic state.", nameof(State));
         }
 
         Simulation.UpdateInputNode(InputName, State);
@@ -203,7 +162,7 @@ public sealed class CircuitInterface
             throw new InvalidOperationException("Cannot save simulation state before building the circuit.");
         }
 
-        Savepoints.TrySaveCurrentTimestamp();
+        Savepoints.TrySaveCurrentTimestamp(Simulation);
     }
 
     /// <summary>

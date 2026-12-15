@@ -3,10 +3,10 @@ using PublicAPI;
 
 CircuitInterface circuit = new CircuitInterface();
 
-circuit.AddToCircuit("#SetWire=Set", 1, 1, 1, 100, 7);
-circuit.AddToCircuit("#ResetWire=Reset", 1, 1, 1, 100, 7);
-circuit.AddToCircuit("Set%#Q=Qn", 3, 5, 30, 10, 7);
-circuit.AddToCircuit("Reset%#Qn=Q", 3, 5, 30, 10, 7);
+circuit.AddToCircuit(new CircuitExpression("#SetWire=Set", 1, 1, 1, 100, 7));
+circuit.AddToCircuit(new CircuitExpression("#ResetWire=Reset", 1, 1, 1, 100, 7));
+circuit.AddToCircuit(new CircuitExpression("Set%#Q=Qn", 3, 5, 30, 10, 7));
+circuit.AddToCircuit(new CircuitExpression("Reset%#Qn=Q", 3, 5, 30, 10, 7));
 
 circuit.BuildCircuit();
 circuit.ChangeInput("SetWire", LogicState.Low);

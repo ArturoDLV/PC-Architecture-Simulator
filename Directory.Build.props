@@ -5,17 +5,19 @@
 
         <!-- Project Metadata -->
         <Version>0.0.1</Version>
-        <InformationalVersion>Pre-Alpha</InformationalVersion>
+        <InformationalVersion>0.0.1</InformationalVersion>
         <Authors>Ignacio Arturo de la Vega</Authors>
         <Company>Facultad de Ciencias Exactas y Tecnologia: Universidad Nacional de Tucumán</Company>
         <Product>PC Architecture Simulator</Product>
         <Description>A Digital Logic Simulator built to construct PC Architectures</Description>
-        <Copyright>GNU GENERAL PUBLIC LICENSE</Copyright>
+        <Copyright>© 2026 Ignacio Arturo de la Vega</Copyright>
+        <License>GPLv3</License>
 
         <!-- Language and compiler -->
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
         <ImplicitUsings>enable</ImplicitUsings>
+        <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
         
         <!-- Build behavior -->
         <Deterministic>true</Deterministic>
