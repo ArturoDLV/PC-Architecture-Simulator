@@ -23,6 +23,9 @@
         <Style Selector="Button.primary-action">
             <Setter Property="Background" Value="DarkGreen"/>
         </Style>
+        <Style Selector="Button.secondary-action">
+            <Setter Property="Background" Value="DarkBlue"/>
+        </Style>
         <Style Selector="Button.stateful-action:disabled">
             <Setter Property="Background" Value="Gray"/>
             <Setter Property="Foreground" Value="DarkGray"/>
@@ -59,7 +62,7 @@
         </Border>
 
         <Border Grid.Column="1" BorderThickness="2" BorderBrush="White">
-            <Grid RowDefinitions="*,Auto" Margin="20">
+            <Grid RowDefinitions="*,Auto,Auto" Margin="20">
             <TableView Grid.Row="0" Name="Table" ItemsSource="{Binding CircuitAdditions}" CanUserResizeColumns="False" ClipToBounds="True" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                 <TableView.Resources>
                     <DataTemplate x:Key="WrappedHeaderTemplate">
@@ -124,11 +127,20 @@
                     </TableViewColumn>
                 </TableView.Columns>
             </TableView>
-            <Border Grid.Row="1" BorderThickness="1" BorderBrush="white"><StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal" Margin="20">
+            <TextBlock Grid.Row="1"
+                       Name="FileOperationStatusText"
+                       IsVisible="False"
+                       Foreground="Tomato"
+                       TextWrapping="Wrap"
+                       HorizontalAlignment="Center"
+                       TextAlignment="Center"
+                       Margin="0,0,0,8"/>
+            <Border Grid.Row="2" BorderThickness="1" BorderBrush="white"><WrapPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
                 <Button Name="SimulateButton" Classes="primary-action stateful-action" Click="Run_OnClick" Margin="10" IsEnabled="False">Build and Simulate</Button>
                 <Button Background="DarkBlue" Name="AddFromFileButton" Click="AddFromFile_OnClick" Margin="10">Add From File</Button>
-                <Button Name="ClearCircuitButton" Classes="secondary-action stateful-action" Click="Restart_OnClick" Margin="10" IsEnabled="False">Reset</Button>
-            </StackPanel></Border>
+                <Button Name="WriteToFileButton" Classes="secondary-action stateful-action" Click="WriteToFile_OnClick" Margin="10" IsEnabled="False">Write to File</Button>
+                <Button Name="ClearCircuitButton" Classes="danger-action stateful-action" Click="Restart_OnClick" Margin="10" IsEnabled="False">Reset</Button>
+            </WrapPanel></Border>
             </Grid>
         </Border>
     </Grid>

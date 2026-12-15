@@ -4,10 +4,13 @@ using Avalonia.Controls.Documents;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using Helpers;
 using PublicAPI;
@@ -78,6 +81,7 @@ public partial class MainWindow : Window
             additions.Count > 0;
 
         SimulateButton.IsEnabled = hasCircuitElements;
+        WriteToFileButton.IsEnabled = hasCircuitElements;
         ClearCircuitButton.IsEnabled = hasCircuitElements;
     }
 
@@ -113,11 +117,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        string expression = Expression.Text;
-        expression = expression.Replace(" ", String.Empty);
-        expression = expression.Replace("\t", String.Empty);
-        expression = expression.Replace("\n", String.Empty);
-        expression = expression.Replace("\0", String.Empty);
+        string expression = NormalizeExpression(Expression.Text);
 
         if (BinaryParser.IsAlphabet(expression) == false)
         {
@@ -220,8 +220,298 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AddFromFile_OnClick(object sender, RoutedEventArgs e)
+    private async void AddFromFile_OnClick(object sender, RoutedEventArgs e)
     {
+        if (!StorageProvider.CanOpen)
+        {
+            SetFileOperationStatus("This platform does not support opening files.");
+            return;
+        }
+
+        try
+        {
+            IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Add circuit expressions from JSON",
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("JSON circuit files")
+                    {
+                        Patterns = new[] { "*.json" }
+                    }
+                }
+            });
+
+            if (files.Count == 0)
+            {
+                return;
+            }
+
+            await using Stream stream = await files[0].OpenReadAsync();
+            List<CircuitExpression> importedExpressions = await ReadCircuitFileAsync(stream);
+
+            ObservableCollection<CircuitExpression> additions = GetCircuitAdditions();
+            CircuitExpressions.AddRange(importedExpressions);
+            foreach (CircuitExpression expression in importedExpressions)
+            {
+                additions.Add(expression);
+            }
+
+            UpdateCircuitActionButtons();
+            SetFileOperationStatus($"Imported {importedExpressions.Count} expression(s) from {files[0].Name}.", false);
+        }
+        catch (JsonException ex)
+        {
+            SetFileOperationStatus($"The selected file contains invalid JSON: {ex.Message}");
+        }
+        catch (CircuitFileImportException ex)
+        {
+            SetFileOperationStatus($"Could not import the selected file: {ex.Message}");
+        }
+        catch (IOException ex)
+        {
+            SetFileOperationStatus($"Could not read the selected file: {ex.Message}");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            SetFileOperationStatus($"Could not access the selected file: {ex.Message}");
+        }
+        catch (NotSupportedException ex)
+        {
+            SetFileOperationStatus($"Could not open the selected file: {ex.Message}");
+        }
+    }
+
+    private async void WriteToFile_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (!StorageProvider.CanSave)
+        {
+            SetFileOperationStatus("This platform does not support saving files.");
+            return;
+        }
+
+        if (Table.ItemsSource is not ObservableCollection<CircuitExpression> additions ||
+            additions.Count == 0)
+        {
+            UpdateCircuitActionButtons();
+            return;
+        }
+
+        CircuitFile fileContents = CreateCircuitFile(additions);
+        int expressionCount = additions.Count;
+
+        try
+        {
+            FilePickerFileType jsonFileType = new FilePickerFileType("JSON circuit files")
+            {
+                Patterns = new[] { "*.json" }
+            };
+
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Write circuit expressions to JSON",
+                SuggestedFileName = "circuit.json",
+                DefaultExtension = "json",
+                FileTypeChoices = new[] { jsonFileType },
+                SuggestedFileType = jsonFileType
+            });
+
+            if (file == null)
+            {
+                return;
+            }
+
+            await using Stream stream = await file.OpenWriteAsync();
+            await JsonSerializer.SerializeAsync(stream, fileContents, CircuitFileJsonOptions);
+            await stream.FlushAsync();
+
+            SetFileOperationStatus($"Wrote {expressionCount} expression(s) to {file.Name}.", false);
+        }
+        catch (JsonException ex)
+        {
+            SetFileOperationStatus($"Could not serialize the circuit file: {ex.Message}");
+        }
+        catch (IOException ex)
+        {
+            SetFileOperationStatus($"Could not write the selected file: {ex.Message}");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            SetFileOperationStatus($"Could not access the selected file: {ex.Message}");
+        }
+        catch (NotSupportedException ex)
+        {
+            SetFileOperationStatus($"Could not save the selected file: {ex.Message}");
+        }
+    }
+
+    private static CircuitFile CreateCircuitFile(ObservableCollection<CircuitExpression> additions)
+    {
+        List<CircuitFileEntry?> expressions = new List<CircuitFileEntry?>(additions.Count);
+        foreach (CircuitExpression expression in additions)
+        {
+            expressions.Add(new CircuitFileEntry
+            {
+                Expression = expression.Expression,
+                InternalDelay = expression.InternalDelay,
+                InputCapacitance = expression.InputCapacitance,
+                DriverResistance = expression.DriverResistance,
+                WireLength = expression.WireLength,
+                PropagationRate = expression.PropagationRate
+            });
+        }
+
+        return new CircuitFile
+        {
+            Version = 1,
+            Expressions = expressions
+        };
+    }
+
+    private static readonly JsonSerializerOptions CircuitFileJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        WriteIndented = true
+    };
+
+    private static async Task<List<CircuitExpression>> ReadCircuitFileAsync(Stream stream)
+    {
+        CircuitFile? file = await JsonSerializer.DeserializeAsync<CircuitFile>(stream, CircuitFileJsonOptions);
+        if (file == null)
+        {
+            throw new CircuitFileImportException("The JSON document must contain a circuit file object.");
+        }
+
+        if (file.Version != 1)
+        {
+            throw new CircuitFileImportException($"Unsupported or missing file version '{file.Version}'. Expected version 1.");
+        }
+
+        if (file.Expressions == null || file.Expressions.Count == 0)
+        {
+            throw new CircuitFileImportException("The file must contain at least one expression.");
+        }
+
+        List<CircuitExpression> importedExpressions = new List<CircuitExpression>(file.Expressions.Count);
+        for (int i = 0; i < file.Expressions.Count; i++)
+        {
+            CircuitFileEntry? entry = file.Expressions[i];
+            if (entry == null)
+            {
+                throw new CircuitFileImportException($"Expression {i + 1} must be an object.");
+            }
+
+            if (String.IsNullOrWhiteSpace(entry.Expression))
+            {
+                throw new CircuitFileImportException($"Expression {i + 1} is missing its expression text.");
+            }
+
+            string expression = NormalizeExpression(entry.Expression);
+            if (expression.Length == 0)
+            {
+                throw new CircuitFileImportException($"Expression {i + 1} cannot be empty.");
+            }
+
+            try
+            {
+                importedExpressions.Add(new CircuitExpression(
+                    expression,
+                    entry.InternalDelay ?? 2000,
+                    entry.InputCapacitance ?? 5,
+                    entry.DriverResistance ?? 30,
+                    entry.WireLength ?? 1,
+                    entry.PropagationRate ?? 7.5));
+            }
+            catch (ArgumentException ex)
+            {
+                throw new CircuitFileImportException($"Expression {i + 1}: {ex.Message}", ex);
+            }
+        }
+
+        return importedExpressions;
+    }
+
+    private static string NormalizeExpression(string expression)
+    {
+        return expression
+            .Replace(" ", String.Empty)
+            .Replace("\t", String.Empty)
+            .Replace("\n", String.Empty)
+            .Replace("\0", String.Empty);
+    }
+
+    private ObservableCollection<CircuitExpression> GetCircuitAdditions()
+    {
+        if (Table.ItemsSource is ObservableCollection<CircuitExpression> additions)
+        {
+            return additions;
+        }
+
+        additions = new ObservableCollection<CircuitExpression>();
+        Table.ItemsSource = additions;
+        return additions;
+    }
+
+    private void SetFileOperationStatus(string message, bool isError = true)
+    {
+        FileOperationStatusText.Text = message;
+        FileOperationStatusText.Foreground = isError
+            ? Avalonia.Media.Brushes.Tomato
+            : Avalonia.Media.Brushes.LightGreen;
+        FileOperationStatusText.IsVisible = !String.IsNullOrWhiteSpace(message);
+    }
+
+    private sealed class CircuitFile
+    {
+        public CircuitFile()
+        {
+        }
+
+        [JsonPropertyName("version")]
+        public int Version { get; init; }
+
+        [JsonPropertyName("expressions")]
+        public List<CircuitFileEntry?>? Expressions { get; init; }
+    }
+
+    private sealed class CircuitFileEntry
+    {
+        public CircuitFileEntry()
+        {
+        }
+
+        [JsonPropertyName("expression")]
+        public string? Expression { get; init; }
+
+        [JsonPropertyName("internalDelay")]
+        public uint? InternalDelay { get; init; }
+
+        [JsonPropertyName("inputCapacitance")]
+        public uint? InputCapacitance { get; init; }
+
+        [JsonPropertyName("driverResistance")]
+        public uint? DriverResistance { get; init; }
+
+        [JsonPropertyName("wireLength")]
+        public double? WireLength { get; init; }
+
+        [JsonPropertyName("propagationRate")]
+        public double? PropagationRate { get; init; }
+    }
+
+    private sealed class CircuitFileImportException : Exception
+    {
+        public CircuitFileImportException(string message)
+            : base(message)
+        {
+        }
+
+        public CircuitFileImportException(string message, Exception innerException)
+            : base(message, innerException)
+        {
+        }
     }
 
     private void DeleteRow_OnClick(object sender, RoutedEventArgs e)
@@ -262,6 +552,29 @@ public partial class MainWindow : Window
 
     private void Run_OnClick(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            CircuitInterface simulation = new CircuitInterface();
+            foreach (CircuitExpression expression in CircuitExpressions)
+            {
+                simulation.AddToCircuit(expression);
+            }
+
+            simulation.BuildCircuit();
+            new SimulationWindow(simulation, CircuitExpressions.ToArray()).Show(this);
+        }
+        catch (ArgumentException ex)
+        {
+            SetFileOperationStatus($"Could not build the circuit: {ex.Message}");
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetFileOperationStatus($"Could not build the circuit: {ex.Message}");
+        }
+        catch (OverflowException ex)
+        {
+            SetFileOperationStatus($"Could not build the circuit: {ex.Message}");
+        }
     }
 
     private void Restart_OnClick(object sender, RoutedEventArgs e)
@@ -269,11 +582,8 @@ public partial class MainWindow : Window
         CircuitExpressions.Clear();
         CircuitExpressions = new List<CircuitExpression>();
 
-        if (Table.ItemsSource == null)
-        {
-            Table.ItemsSource = new ObservableCollection<CircuitExpression>();
-        }
-        ((ObservableCollection<CircuitExpression>)Table.ItemsSource).Clear();
+        GetCircuitAdditions().Clear();
         UpdateCircuitActionButtons();
+        SetFileOperationStatus(String.Empty);
     }
 }

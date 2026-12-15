@@ -1,6 +1,7 @@
 namespace Helpers;
 
 using System;
+using System.Collections.Generic;
 
 using DigitalLogicConcepts;
 
@@ -17,5 +18,12 @@ internal sealed class DummyNode(uint ID, LogicState State, String? Name = null)
 {
     public readonly uint ID = ID;
     public readonly String? Name = Name;
+    public readonly List<String> Names = new List<String>(Name == null ? Array.Empty<String>() : [Name]);
     public LogicState State = State;
+
+    public DummyNode(uint ID, LogicState State, IEnumerable<String> Names)
+        : this(ID, State)
+    {
+        this.Names.AddRange(Names);
+    }
 }

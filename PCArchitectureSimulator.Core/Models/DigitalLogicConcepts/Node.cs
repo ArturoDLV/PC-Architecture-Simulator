@@ -9,7 +9,29 @@ using Helpers;
 internal sealed class Node : IDeepCloneable<Node>
 {
     public readonly uint ID;
-    public readonly String? Name;
+    private readonly HashSet<String> Names = new HashSet<String>(StringComparer.Ordinal);
+    public String? Name
+    {
+        get
+        {
+            foreach (String name in Names)
+            {
+                return name;
+            }
+
+            return null;
+        }
+    }
+
+    public IReadOnlyCollection<String> GetNames()
+    {
+        return Names;
+    }
+
+    public void AddName(String Name)
+    {
+        Names.Add(Name);
+    }
 
     #region Constructors
 
@@ -17,21 +39,23 @@ internal sealed class Node : IDeepCloneable<Node>
     {
         this.ID = ID;
         this.State = LogicState.Unknown;
-        this.Name = Name;
+        this.Names.Add(Name);
     }
 
     public Node(uint ID, LogicState InitialState)
     {
         this.ID = ID;
         this.State = InitialState;
-        this.Name = null;
     }
 
     public Node(uint ID, String? Name, LogicState InitialState)
     {
         this.ID = ID;
         this.State = InitialState;
-        this.Name = Name;
+        if (Name != null)
+        {
+            this.Names.Add(Name);
+        }
     }
 
     #endregion
@@ -149,6 +173,11 @@ internal sealed class Node : IDeepCloneable<Node>
     {
         Node clone = new Node(this.ID, this.Name, this.State);
         Context.Register(this, clone);
+
+        foreach (String name in Names)
+        {
+            clone.AddName(name);
+        }
 
         foreach (KeyValuePair<OutputPin, LogicState> driver in DriverPins)
         {

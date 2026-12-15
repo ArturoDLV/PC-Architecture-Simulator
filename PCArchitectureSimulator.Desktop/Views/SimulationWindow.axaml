@@ -1,0 +1,115 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:api="using:PublicAPI"
+        xmlns:local="using:PC_Architecture_Simulator.Views"
+        x:Class="PC_Architecture_Simulator.Views.SimulationWindow"
+        Title="Circuit Simulation"
+        Width="1100"
+        Height="760"
+        MinWidth="760"
+        MinHeight="520"
+        WindowStartupLocation="CenterOwner">
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="20" RowSpacing="12">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+            <StackPanel>
+                <TextBlock FontSize="24" FontWeight="Bold">Circuit Simulation</TextBlock>
+                <TextBlock Name="SimulationTimeText" Margin="0,4,0,0"/>
+            </StackPanel>
+            <Button Grid.Column="1" Content="Back to Builder" Click="Back_OnClick" VerticalAlignment="Center"/>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="2*,3*" ColumnSpacing="16">
+            <Border Grid.Column="0" BorderBrush="Gray" BorderThickness="1" Padding="16">
+                <Grid RowDefinitions="Auto,*" RowSpacing="10">
+                    <TextBlock FontSize="18" FontWeight="Bold">Circuit Expressions</TextBlock>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl Name="CircuitList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="api:CircuitExpression">
+                                    <Border BorderBrush="Gray" BorderThickness="1" Padding="10" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Expression}" FontSize="16" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding InternalDelay, StringFormat='Internal delay: {0} ps'}" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Column="1" RowDefinitions="*,*" RowSpacing="12">
+                <Border Grid.Row="0" BorderBrush="Gray" BorderThickness="1" Padding="16">
+                    <Grid RowDefinitions="Auto,*" RowSpacing="10">
+                        <StackPanel>
+                            <TextBlock FontSize="18" FontWeight="Bold">Input Nodes</TextBlock>
+                            <TextBlock Text="Change an input state to schedule circuit events." Opacity="0.8" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl Name="InputNodeList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:SimulationNodeViewModel">
+                                        <Border BorderBrush="Gray" BorderThickness="0,0,0,1" Padding="8">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                                <ComboBox Grid.Column="1"
+                                                          MinWidth="170"
+                                                          ItemsSource="{Binding StateOptions}"
+                                                          SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
+                                                          SelectionChanged="InputState_OnSelectionChanged">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="local:SimulationStateOption">
+                                                            <TextBlock Text="{Binding Label}" Foreground="{Binding Foreground}"/>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1" BorderBrush="Gray" BorderThickness="1" Padding="16">
+                    <Grid RowDefinitions="Auto,*" RowSpacing="10">
+                        <TextBlock FontSize="18" FontWeight="Bold">Other Named Nodes</TextBlock>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl Name="OtherNodeList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:SimulationNodeViewModel">
+                                        <Border BorderBrush="Gray" BorderThickness="0,0,0,1" Padding="8">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding StateLabel}"
+                                                           Foreground="{Binding StateBrush}"
+                                                           VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <WrapPanel Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Button Name="NextEventButton" Content="Next Event" Click="NextEvent_OnClick" Margin="6"/>
+            <Button Content="Save Savepoint" Click="SaveSavepoint_OnClick" Margin="6"/>
+            <ComboBox Name="SavepointList" MinWidth="180" PlaceholderText="Select a savepoint" SelectionChanged="Savepoint_OnSelectionChanged" Margin="6"/>
+            <Button Name="LoadSavepointButton" Content="Load Savepoint" Click="LoadSavepoint_OnClick" IsEnabled="False" Margin="6"/>
+        </WrapPanel>
+
+        <TextBlock Grid.Row="3"
+                   Name="StatusText"
+                   IsVisible="False"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"/>
+    </Grid>
+</Window>
